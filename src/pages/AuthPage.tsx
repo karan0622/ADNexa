@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { Lock, User } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { BrandMark } from '@/components/BrandMark';
 
 export function AuthPage() {
   const { login, toast } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -17,85 +19,102 @@ export function AuthPage() {
       await login(username, password);
       toast('Signed in to ADNEXA Studio OS', 'success');
     } catch (err: any) {
-      setError(err.message || 'Invalid username or password.');
+      setError(
+        err.status === 404 || err.status === undefined
+          ? "Can't reach the studio server. Check that it is running, then try again."
+          : err.message || 'Invalid username or password.'
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex items-center justify-center p-6">
-      <div className="w-full max-w-[360px] space-y-8">
-        {/* Clean Monochrome Brand Lockup */}
-        <div className="flex flex-col items-center text-center">
-          <div className="w-10 h-10 rounded-xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] flex items-center justify-center font-semibold text-base mb-4">
-            A
+    <div className="min-h-dvh grid lg:grid-cols-[1.15fr_1fr] bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <section className="relative overflow-hidden bg-accent text-accent-ink min-h-[34vh] lg:min-h-dvh flex flex-col justify-end gap-10 p-6 sm:p-10 lg:p-14">
+        <div aria-hidden="true" className="relative flex-1 hidden lg:block">
+          <div className="ad-frame" style={{ left: 0, top: 0, width: '100%', maxHeight: '100%', aspectRatio: '16 / 9' }}>
+            <span>16:9</span>
           </div>
-          <h1 className="text-xl font-semibold tracking-tight">ADNEXA® Studio OS</h1>
-          <p className="text-xs text-[var(--text-muted)] mt-1">
-            Sign in with your studio account
-          </p>
+          <div className="ad-frame" style={{ right: '7%', top: '9%', height: '91%', aspectRatio: '9 / 16' }}>
+            <span>9:16</span>
+          </div>
+          <div className="ad-frame" style={{ left: '7%', top: '20%', height: '58%', aspectRatio: '1 / 1' }}>
+            <span>1:1</span>
+          </div>
         </div>
+        <p className="display relative text-[clamp(2.25rem,5.6vw,5.25rem)] max-w-[11ch] !leading-[0.98]">
+          Turning ideas into impactful ads.
+        </p>
+      </section>
 
-        {/* Sober Login Card */}
-        <div className="surface-card p-7">
+      <main className="flex items-center justify-center p-6 sm:p-10">
+        <div className="w-full max-w-[380px]">
+          <div className="flex items-center gap-3 mb-10">
+            <BrandMark className="w-10 h-10" />
+            <div className="leading-tight">
+              <div className="display text-lg">ADNEXA®</div>
+              <div className="text-sm text-[var(--text-muted)]">Studio OS</div>
+            </div>
+          </div>
+
+          <h1 className="display text-3xl">Sign in</h1>
+          <p className="text-sm text-[var(--text-secondary)] mt-2 mb-7">Use your studio account.</p>
+
           {error && (
-            <div className="mb-4 px-3 py-2.5 rounded-lg bg-rose-500/10 border border-rose-500/20 text-xs text-rose-500">
+            <div role="alert" className="mb-5 px-3.5 py-3 rounded-lg border border-negative/40 bg-negative/10 text-sm text-negative">
               {error}
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+              <label htmlFor="login-username" className="block text-sm font-medium mb-1.5">
                 Username
               </label>
-              <div className="relative">
-                <User className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  required
-                  autoComplete="username"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="adnexa.studio"
-                  className="input-field !pl-9"
-                />
-              </div>
+              <input
+                id="login-username"
+                type="text"
+                required
+                autoComplete="username"
+                autoCapitalize="none"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className="input-field !py-3 !text-base"
+              />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+              <label htmlFor="login-password" className="block text-sm font-medium mb-1.5">
                 Password
               </label>
               <div className="relative">
-                <Lock className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
-                  type="password"
+                  id="login-password"
+                  type={showPassword ? 'text' : 'password'}
                   required
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter password"
-                  className="input-field !pl-9"
+                  className="input-field !py-3 !pr-12 !text-base"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2.5 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="btn-primary w-full !py-2.5 mt-2"
-            >
-              {submitting ? 'Signing in...' : 'Sign In'}
+            <button type="submit" disabled={submitting} className="btn-primary w-full !py-3 !text-base">
+              {submitting ? 'Signing in...' : 'Sign in'}
             </button>
           </form>
         </div>
-
-        <p className="text-center text-[11px] text-[var(--text-muted)]">
-          ADNEXA® · Turning Ideas Into Impactful Ads.
-        </p>
-      </div>
+      </main>
     </div>
   );
 }

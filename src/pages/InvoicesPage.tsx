@@ -114,7 +114,7 @@ export function InvoicesPage() {
           Billed: <strong className="text-[var(--text-primary)] font-mono-num">{formatCurrency(totalBilled, symbol)}</strong>
         </span>
         <span>
-          Collected: <strong className="text-emerald-400 font-mono-num">{formatCurrency(totalCollected, symbol)}</strong>
+          Collected: <strong className="text-positive font-mono-num">{formatCurrency(totalCollected, symbol)}</strong>
         </span>
         <span>
           Outstanding: <strong className="text-[var(--text-primary)] font-mono-num">{formatCurrency(totalOutstanding, symbol)}</strong>
@@ -186,7 +186,7 @@ export function InvoicesPage() {
                     <button
                       type="button"
                       onClick={() => handleQuickPdf(inv)}
-                      className="text-violet-400 cursor-pointer"
+                      className="text-accent-text cursor-pointer"
                       aria-label="Download PDF"
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -201,7 +201,7 @@ export function InvoicesPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[var(--border-subtle)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                <tr className="border-b border-[var(--border-subtle)] text-[12px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                   <th className="py-3.5 px-4">Invoice #</th>
                   <th className="py-3.5 px-4">Client & Project</th>
                   <th className="py-3.5 px-4">Issued / Due</th>
@@ -228,22 +228,22 @@ export function InvoicesPage() {
                         {inv.client_company_snapshot || inv.client_name_snapshot}
                       </div>
                       {inv.project_name && (
-                        <div className="text-[11px] text-[var(--text-muted)]">{inv.project_name}</div>
+                        <div className="text-[12px] text-[var(--text-muted)]">{inv.project_name}</div>
                       )}
                     </td>
                     <td className="py-3.5 px-4 text-[var(--text-secondary)]">
                       <div>{formatDate(inv.issue_date)}</div>
-                      <div className="text-[11px] text-[var(--text-muted)]">
+                      <div className="text-[12px] text-[var(--text-muted)]">
                         Due {formatDate(inv.due_date)}
                       </div>
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono-num font-semibold">
                       {formatCurrency(inv.grand_total, symbol)}
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono-num text-emerald-400">
+                    <td className="py-3.5 px-4 text-right font-mono-num text-positive">
                       {formatCurrency(inv.amount_paid, symbol)}
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono-num font-semibold text-amber-400">
+                    <td className="py-3.5 px-4 text-right font-mono-num font-semibold text-warning">
                       {formatCurrency(inv.balance_due, symbol)}
                     </td>
                     <td className="py-3.5 px-4">
@@ -254,7 +254,7 @@ export function InvoicesPage() {
                         <Link
                           to={`/invoices/${inv.id}`}
                           title="Preview & Manage"
-                          className="p-1.5 rounded-lg hover:bg-white/5 text-[var(--text-secondary)] hover:text-violet-400"
+                          className="p-1.5 rounded-lg hover:bg-[var(--hover-row)] text-[var(--text-secondary)] hover:text-accent-text"
                         >
                           <Eye className="w-3.5 h-3.5" />
                         </Link>
@@ -262,7 +262,7 @@ export function InvoicesPage() {
                           type="button"
                           onClick={() => handleQuickPdf(inv)}
                           title="Download PDF"
-                          className="p-1.5 rounded-lg hover:bg-white/5 text-[var(--text-secondary)] hover:text-emerald-400 cursor-pointer"
+                          className="p-1.5 rounded-lg hover:bg-[var(--hover-row)] text-[var(--text-secondary)] hover:text-positive cursor-pointer"
                         >
                           <Download className="w-3.5 h-3.5" />
                         </button>
@@ -272,7 +272,7 @@ export function InvoicesPage() {
                               type="button"
                               onClick={() => navigate(`/invoices/${inv.id}/edit`)}
                               title="Edit Draft"
-                              className="p-1.5 rounded-lg hover:bg-white/5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                              className="p-1.5 rounded-lg hover:bg-[var(--hover-row)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
@@ -280,7 +280,7 @@ export function InvoicesPage() {
                               type="button"
                               onClick={() => setDeleteTarget(inv)}
                               title="Delete Draft"
-                              className="p-1.5 rounded-lg hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-rose-400 cursor-pointer"
+                              className="p-1.5 rounded-lg hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-negative cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>

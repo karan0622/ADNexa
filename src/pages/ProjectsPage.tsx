@@ -279,7 +279,7 @@ export function ProjectsPage() {
           Contract Value: <strong className="text-[var(--text-primary)] font-mono-num">{formatCurrency(totalBudget, symbol)}</strong>
         </span>
         <span>
-          Collected: <strong className="text-emerald-400 font-mono-num">{formatCurrency(totalReceived, symbol)}</strong>
+          Collected: <strong className="text-positive font-mono-num">{formatCurrency(totalReceived, symbol)}</strong>
         </span>
         <span>
           Remaining: <strong className="text-[var(--text-primary)] font-mono-num">{formatCurrency(Math.max(0, totalBudget - totalReceived), symbol)}</strong>
@@ -356,38 +356,38 @@ export function ProjectsPage() {
                         {colProjects.length}
                       </span>
                     </div>
-                    <span className="text-[11px] font-mono-num text-[var(--text-secondary)]">
+                    <span className="text-[12px] font-mono-num text-[var(--text-secondary)]">
                       {formatCurrency(colValue, symbol)}
                     </span>
                   </div>
 
                   <div className="space-y-3 overflow-y-auto flex-1 pr-0.5">
                     {colProjects.length === 0 ? (
-                      <div className="py-8 text-center text-[11px] text-[var(--text-muted)] border border-dashed border-[var(--border-subtle)] rounded-xl">
+                      <div className="py-8 text-center text-[12px] text-[var(--text-muted)] border border-dashed border-[var(--border-subtle)] rounded-xl">
                         No projects in {colStatus}
                       </div>
                     ) : (
                       colProjects.map((p) => (
                         <div
                           key={p.id}
-                          className="p-3.5 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-violet-500/35 transition-all space-y-2.5"
+                          className="p-3.5 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-accent/35 transition-all space-y-2.5"
                         >
                           <div className="flex items-start justify-between gap-2">
                             <Link
                               to={`/projects/${p.id}`}
-                              className="text-xs font-semibold hover:text-violet-400 transition-colors leading-snug"
+                              className="text-xs font-semibold hover:text-accent-text transition-colors leading-snug"
                             >
                               {p.name}
                             </Link>
-                            <Badge label={p.priority} className="!text-[10px] !px-1.5 !py-0" />
+                            <Badge label={p.priority} className="!text-[12px] !px-1.5 !py-0" />
                           </div>
 
-                          <div className="text-[11px] text-[var(--text-muted)]">
+                          <div className="text-[12px] text-[var(--text-muted)]">
                             {p.client_company || p.client_name} • {p.category}
                           </div>
 
                           <div>
-                            <div className="flex justify-between text-[10px] text-[var(--text-muted)] mb-1">
+                            <div className="flex justify-between text-[12px] text-[var(--text-muted)] mb-1">
                               <span>Progress</span>
                               <span className="font-mono-num">{p.progress}%</span>
                             </div>
@@ -399,30 +399,30 @@ export function ProjectsPage() {
                             </div>
                           </div>
 
-                          <div className="flex items-center justify-between text-[11px] pt-1">
+                          <div className="flex items-center justify-between text-[12px] pt-1">
                             <div>
-                              <div className="text-[var(--text-muted)] text-[10px]">Budget</div>
+                              <div className="text-[var(--text-muted)] text-[12px]">Budget</div>
                               <div className="font-mono-num font-semibold">
                                 {formatCurrency(p.budget, symbol)}
                               </div>
                             </div>
                             <div className="text-right">
-                              <div className="text-[var(--text-muted)] text-[10px]">Received</div>
-                              <div className="font-mono-num font-semibold text-emerald-400">
+                              <div className="text-[var(--text-muted)] text-[12px]">Received</div>
+                              <div className="font-mono-num font-semibold text-positive">
                                 {formatCurrency(p.amount_received, symbol)}
                               </div>
                             </div>
                           </div>
 
                           <div className="flex items-center justify-between pt-2 border-t border-[var(--border-subtle)] gap-2">
-                            <span className="inline-flex items-center gap-1 text-[10px] text-[var(--text-muted)]">
+                            <span className="inline-flex items-center gap-1 text-[12px] text-[var(--text-muted)]">
                               <Calendar className="w-3 h-3" />
                               {p.deadline ? formatDate(p.deadline) : 'No deadline'}
                             </span>
                             <select
                               value={p.status}
                               onChange={(e) => quickStatusChange(p, e.target.value as ProjectStatus)}
-                              className="text-[10px] rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-1.5 py-0.5 outline-none cursor-pointer"
+                              className="text-[12px] rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-1.5 py-0.5 outline-none cursor-pointer"
                             >
                               {PROJECT_STATUSES.map((st) => (
                                 <option key={st} value={st}>
@@ -447,7 +447,7 @@ export function ProjectsPage() {
             {projects.map((p) => (
               <div key={p.id} className="surface-card p-4 space-y-3">
                 <div className="flex items-start justify-between gap-2">
-                  <Link to={`/projects/${p.id}`} className="font-medium text-sm hover:text-violet-400">
+                  <Link to={`/projects/${p.id}`} className="font-medium text-sm hover:text-accent-text">
                     {p.name}
                   </Link>
                   <Badge label={p.status} />
@@ -459,10 +459,10 @@ export function ProjectsPage() {
                   <div className="flex-1 h-1.5 rounded-full bg-[var(--bg-surface-2)] overflow-hidden">
                     <div
                       className="h-full rounded-full"
-                      style={{ width: `${p.progress}%`, backgroundColor: 'var(--accent-bar)' }}
+                      style={{ width: `${p.progress}%`, backgroundColor: 'var(--accent)' }}
                     />
                   </div>
-                  <span className="text-[11px] font-mono-num text-[var(--text-muted)]">{p.progress}%</span>
+                  <span className="text-[12px] font-mono-num text-[var(--text-muted)]">{p.progress}%</span>
                 </div>
                 <div className="flex items-center justify-between text-xs pt-2 border-t border-[var(--border-subtle)]">
                   <span className="text-[var(--text-muted)]">Due {formatDate(p.deadline)}</span>
@@ -476,7 +476,7 @@ export function ProjectsPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-[var(--border-subtle)] text-[11px] font-medium text-[var(--text-muted)]">
+                  <tr className="border-b border-[var(--border-subtle)] text-[12px] font-medium text-[var(--text-muted)]">
                     <th className="py-3 px-4">Project</th>
                     <th className="py-3 px-4">Client</th>
                     <th className="py-3 px-4">Progress</th>
@@ -494,7 +494,7 @@ export function ProjectsPage() {
                         <Link to={`/projects/${p.id}`} className="font-medium hover:underline">
                           {p.name}
                         </Link>
-                        <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                        <div className="text-[12px] text-[var(--text-muted)] mt-0.5">
                           {p.project_code} · {p.category}
                         </div>
                       </td>
@@ -506,10 +506,10 @@ export function ProjectsPage() {
                           <div className="flex-1 h-1.5 rounded-full bg-[var(--bg-surface-2)] overflow-hidden">
                             <div
                               className="h-full rounded-full"
-                              style={{ width: `${p.progress}%`, backgroundColor: 'var(--accent-bar)' }}
+                              style={{ width: `${p.progress}%`, backgroundColor: 'var(--accent)' }}
                             />
                           </div>
-                          <span className="text-[11px] font-mono-num text-[var(--text-muted)]">{p.progress}%</span>
+                          <span className="text-[12px] font-mono-num text-[var(--text-muted)]">{p.progress}%</span>
                         </div>
                       </td>
                       <td className="py-3.5 px-4">
@@ -518,7 +518,7 @@ export function ProjectsPage() {
                       <td className="py-3.5 px-4 text-right font-mono-num">
                         {formatCurrency(p.budget, symbol)}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono-num text-emerald-400 font-medium">
+                      <td className="py-3.5 px-4 text-right font-mono-num text-positive font-medium">
                         {formatCurrency(p.amount_received, symbol)}
                       </td>
                       <td className="py-3.5 px-4 text-[var(--text-secondary)]">
@@ -528,21 +528,21 @@ export function ProjectsPage() {
                         <div className="inline-flex items-center gap-1">
                           <Link
                             to={`/projects/${p.id}`}
-                            className="p-1.5 rounded-lg hover:bg-white/5 text-[var(--text-secondary)] hover:text-violet-400"
+                            className="p-1.5 rounded-lg hover:bg-[var(--hover-row)] text-[var(--text-secondary)] hover:text-accent-text"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
                           </Link>
                           <button
                             type="button"
                             onClick={() => openEdit(p)}
-                            className="p-1.5 rounded-lg hover:bg-white/5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                            className="p-1.5 rounded-lg hover:bg-[var(--hover-row)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
                           <button
                             type="button"
                             onClick={() => setDeleteTarget(p)}
-                            className="p-1.5 rounded-lg hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-rose-400 cursor-pointer"
+                            className="p-1.5 rounded-lg hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-negative cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -730,7 +730,7 @@ export function ProjectsPage() {
                   max="100"
                   value={form.progress}
                   onChange={(e) => setForm({ ...form, progress: e.target.value })}
-                  className="w-full accent-violet-600 mt-2"
+                  className="w-full accent-accent mt-2"
                 />
               </div>
 
@@ -786,7 +786,7 @@ export function ProjectsPage() {
                   {form.attachments.map((att, idx) => (
                     <span
                       key={idx}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-violet-500/12 border border-violet-500/25 text-[11px] text-violet-300"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-accent/12 border border-accent/25 text-[12px] text-accent-text"
                     >
                       {att.name}
                       <button

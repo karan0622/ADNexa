@@ -4,6 +4,7 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { INDIAN_STATES } from '@/lib/format';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { BrandMark } from '@/components/BrandMark';
 import { ConfirmDialog } from '@/components/ui/Modal';
 import { PageLoader } from '@/components/ui/EmptyState';
 import type { BusinessSettings } from '@/types';
@@ -174,12 +175,10 @@ export function SettingsPage() {
               <img
                 src={form.logo_url}
                 alt={form.business_name}
-                className="w-16 h-16 rounded-2xl object-cover border border-white/10"
+                className="w-16 h-16 rounded-2xl object-contain border border-[var(--border-subtle)]"
               />
             ) : (
-              <div className="w-16 h-16 rounded-2xl adnexa-gradient flex items-center justify-center text-white text-2xl font-bold">
-                A
-              </div>
+              <BrandMark className="w-16 h-16" />
             )}
             <div className="space-y-1.5">
               <div className="text-xs font-medium">Studio Logo</div>
@@ -201,13 +200,13 @@ export function SettingsPage() {
                   <button
                     type="button"
                     onClick={() => setForm({ ...form, logo_url: '' })}
-                    className="text-xs text-rose-400 hover:underline cursor-pointer"
+                    className="text-xs text-negative hover:underline cursor-pointer"
                   >
                     Remove
                   </button>
                 )}
               </div>
-              <p className="text-[11px] text-[var(--text-muted)]">
+              <p className="text-[12px] text-[var(--text-muted)]">
                 Displayed in the Studio OS sidebar and embedded on generated PDF invoices.
               </p>
             </div>
@@ -488,7 +487,7 @@ export function SettingsPage() {
         </div>
 
         <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center gap-2 text-xs text-[var(--text-muted)]">
-          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500/80 shrink-0" />
+          <CheckCircle2 className="w-3.5 h-3.5 text-positive shrink-0" />
           <span>
             {isSupabaseConfigured
               ? 'Connected to Supabase cloud database.'

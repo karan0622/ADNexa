@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId } from 'react';
 import { X, AlertTriangle } from 'lucide-react';
 
 interface ModalProps {
@@ -18,6 +18,8 @@ export function Modal({
   maxWidth = 'max-w-xl',
   children,
 }: ModalProps) {
+  const titleId = useId();
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -36,11 +38,14 @@ export function Modal({
         onClick={onClose}
       />
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
         className={`relative z-10 w-full ${maxWidth} max-h-[90vh] flex flex-col surface-card overflow-hidden animate-[fadeIn_140ms_ease-out]`}
       >
         <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-[var(--border-subtle)]">
           <div>
-            <h2 className="text-base font-semibold tracking-tight">{title}</h2>
+            <h2 id={titleId} className="text-base font-semibold tracking-tight">{title}</h2>
             {subtitle && (
               <p className="text-xs text-[var(--text-secondary)] mt-0.5">{subtitle}</p>
             )}
@@ -48,7 +53,8 @@ export function Modal({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-white/5 transition-colors cursor-pointer"
+            aria-label="Close"
+            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--hover-row)] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -87,7 +93,7 @@ export function ConfirmDialog({
           className={`p-2.5 rounded-xl shrink-0 ${
             variant === 'danger'
               ? 'bg-red-500/15 text-red-400 border border-red-500/20'
-              : 'bg-violet-500/15 text-violet-400 border border-violet-500/20'
+              : 'bg-accent/15 text-accent-text border border-accent/20'
           }`}
         >
           <AlertTriangle className="w-5 h-5" />

@@ -181,7 +181,7 @@ export function ClientsPage() {
           Clients: <strong className="text-[var(--text-primary)] font-mono-num">{totalClientCount}</strong>
         </span>
         <span>
-          Total Paid (LTV): <strong className="text-emerald-400 font-mono-num">{formatCurrency(totalLTV, symbol)}</strong>
+          Total Paid (LTV): <strong className="text-positive font-mono-num">{formatCurrency(totalLTV, symbol)}</strong>
         </span>
         <span>
           Outstanding: <strong className="text-[var(--text-primary)] font-mono-num">{formatCurrency(totalOutstanding, symbol)}</strong>
@@ -234,7 +234,7 @@ export function ClientsPage() {
             {clients.map((c) => (
               <div key={c.id} className="surface-card p-4 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
-                  <Link to={`/clients/${c.id}`} className="font-medium text-sm hover:text-violet-400">
+                  <Link to={`/clients/${c.id}`} className="font-medium text-sm hover:text-accent-text">
                     {c.company_name || c.full_name}
                   </Link>
                   <Badge label={c.client_type} />
@@ -243,7 +243,7 @@ export function ClientsPage() {
                   {c.full_name} {c.email ? `· ${c.email}` : ''}
                 </div>
                 <div className="flex items-center justify-between text-xs pt-2 border-t border-[var(--border-subtle)]">
-                  <span className="text-emerald-400 font-mono-num font-medium">
+                  <span className="text-positive font-mono-num font-medium">
                     Paid {formatCurrency(c.total_paid, symbol)}
                   </span>
                   <span className="text-[var(--text-secondary)] font-mono-num">
@@ -258,7 +258,7 @@ export function ClientsPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[var(--border-subtle)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                <tr className="border-b border-[var(--border-subtle)] text-[12px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                   <th className="py-3.5 px-4">Client / Brand</th>
                   <th className="py-3.5 px-4">Contact</th>
                   <th className="py-3.5 px-4">Type</th>
@@ -277,12 +277,12 @@ export function ClientsPage() {
                         <div className="font-medium text-[var(--text-primary)] group-hover:underline flex items-center gap-2">
                           <span>{c.company_name || c.full_name}</span>
                           {c.is_sample && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/20">
+                            <span className="text-[12px] px-1.5 py-0.5 rounded bg-amber-500/15 text-warning border border-amber-500/20">
                               Sample
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                        <div className="text-[12px] text-[var(--text-muted)] mt-0.5">
                           {c.full_name} • <span className="font-mono-num">{c.client_code}</span>
                         </div>
                       </Link>
@@ -310,13 +310,13 @@ export function ClientsPage() {
                     <td className="py-3.5 px-4 text-right font-mono-num font-medium">
                       {formatCurrency(c.total_billed, symbol)}
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono-num font-semibold text-emerald-400">
+                    <td className="py-3.5 px-4 text-right font-mono-num font-semibold text-positive">
                       {formatCurrency(c.total_paid, symbol)}
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono-num font-semibold">
                       <span
                         className={
-                          Number(c.outstanding_balance || 0) > 0 ? 'text-amber-400' : 'text-[var(--text-muted)]'
+                          Number(c.outstanding_balance || 0) > 0 ? 'text-warning' : 'text-[var(--text-muted)]'
                         }
                       >
                         {formatCurrency(c.outstanding_balance, symbol)}
@@ -327,7 +327,7 @@ export function ClientsPage() {
                         <Link
                           to={`/clients/${c.id}`}
                           title="View Client Profile"
-                          className="p-1.5 rounded-lg hover:bg-white/5 text-[var(--text-secondary)] hover:text-violet-400"
+                          className="p-1.5 rounded-lg hover:bg-[var(--hover-row)] text-[var(--text-secondary)] hover:text-accent-text"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
                         </Link>
@@ -335,7 +335,7 @@ export function ClientsPage() {
                           type="button"
                           onClick={() => openEdit(c)}
                           title="Edit Client"
-                          className="p-1.5 rounded-lg hover:bg-white/5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                          className="p-1.5 rounded-lg hover:bg-[var(--hover-row)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                         </button>
@@ -343,7 +343,7 @@ export function ClientsPage() {
                           type="button"
                           onClick={() => setDeleteTarget(c)}
                           title="Delete Client"
-                          className="p-1.5 rounded-lg hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-rose-400 cursor-pointer"
+                          className="p-1.5 rounded-lg hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-negative cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -376,7 +376,7 @@ export function ClientsPage() {
       >
         <form onSubmit={handleSave} className="space-y-4">
           {formError && (
-            <div className="p-3 rounded-xl bg-rose-500/12 border border-rose-500/25 text-xs text-rose-300">
+            <div className="p-3 rounded-xl bg-rose-500/12 border border-rose-500/25 text-xs text-negative">
               {formError}
             </div>
           )}

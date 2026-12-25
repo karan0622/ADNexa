@@ -274,7 +274,7 @@ export function InvoiceBuilderPage() {
             </h1>
             <p className="text-xs text-[var(--text-secondary)] mt-0.5">
               Next invoice number:{' '}
-              <span className="font-mono-num font-medium text-violet-400">
+              <span className="font-mono-num font-medium text-accent-text">
                 {nextNumberPreview}
               </span>
             </p>
@@ -466,12 +466,12 @@ export function InvoiceBuilderPage() {
                         type="button"
                         disabled={items.length === 1}
                         onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
-                        className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-rose-400 disabled:opacity-30 cursor-pointer"
+                        className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-negative disabled:opacity-30 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                    <div className="col-span-12 text-right text-[11px] font-mono-num text-[var(--text-muted)]">
+                    <div className="col-span-12 text-right text-[12px] font-mono-num text-[var(--text-muted)]">
                       Amount:{' '}
                       <strong className="text-[var(--text-primary)]">
                         {formatCurrency(lineTotal, symbol)}
@@ -527,6 +527,9 @@ export function InvoiceBuilderPage() {
         {/* Right Live Preview Matching Exact Uploaded Template (5 cols) */}
         <div className="xl:col-span-5 xl:sticky xl:top-20">
           <div className="bg-white text-zinc-900 rounded-xl shadow-2xl border border-zinc-200 px-6 py-7">
+            {settings?.logo_url && (
+              <img src={settings.logo_url} alt="" className="h-9 max-w-36 object-contain object-left mb-4" />
+            )}
             <div className="flex items-start justify-between gap-3 pb-4 border-b border-zinc-800">
               <div className="text-2xl font-bold tracking-tight">INVOICE</div>
               <div className="text-right text-[10px] text-zinc-600 leading-relaxed">
@@ -566,7 +569,7 @@ export function InvoiceBuilderPage() {
 
             <table className="w-full text-left border-collapse text-[10px]">
               <thead>
-                <tr className="bg-[#EEF3F6] border-b border-zinc-800 text-zinc-900">
+                <tr className="bg-[#f4f0ed] border-b border-zinc-800 text-zinc-900">
                   <th className="py-2 px-2 font-semibold w-10">Item</th>
                   <th className="py-2 px-2 font-semibold">Description</th>
                   <th className="py-2 px-2 font-semibold text-right">Price</th>
@@ -628,7 +631,7 @@ export function InvoiceBuilderPage() {
                     <span className="font-mono-num">-{formatCurrency(calc.discountAmount, symbol)}</span>
                   </div>
                 )}
-                <div className="flex justify-between bg-[#EEF3F6] border-b border-zinc-800 px-2 py-2 font-bold text-zinc-900">
+                <div className="flex justify-between bg-[#ff6a2b] text-[#1a0d06] px-2 py-2 font-bold">
                   <span>TOTAL</span>
                   <span className="font-mono-num">{formatCurrency(calc.grandTotal, symbol)}</span>
                 </div>

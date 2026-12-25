@@ -10,8 +10,6 @@ import {
   CartesianGrid,
 } from 'recharts';
 import {
-  IndianRupee,
-  Clock,
   FolderKanban,
   Users,
   ArrowUpRight,
@@ -24,11 +22,11 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
-import { formatCompactCurrency, formatCurrency, formatDate } from '@/lib/format';
+import { formatCompactCurrency, formatCurrency, formatDate, humanizeDates } from '@/lib/format';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { PageLoader } from '@/components/ui/EmptyState';
-import type { ActivityLog, DashboardData } from '@/types';
+import type { ActivityLog, DashboardData, NotificationItem } from '@/types';
 
 type RevenueMetric = 'collected' | 'billed';
 type ChartPeriod = '6m' | '12m' | 'yearly';
@@ -48,7 +46,7 @@ function formatRelativeTime(iso: string): string {
 
 function ActivityIcon({ type }: { type: string }) {
   const cls = 'w-3.5 h-3.5 text-[var(--text-muted)]';
-  if (type === 'payment') return <CreditCard className="w-3.5 h-3.5 text-emerald-500/80" />;
+  if (type === 'payment') return <CreditCard className="w-3.5 h-3.5 text-positive" />;
   if (type === 'invoice') return <FileText className={cls} />;
   if (type === 'client') return <Users className={cls} />;
   if (type === 'project') return <FolderKanban className={cls} />;
@@ -56,10 +54,14 @@ function ActivityIcon({ type }: { type: string }) {
   return <Activity className={cls} />;
 }
 
+function greeting(): string {
+  const hour = new Date().getHours();
+  return hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+}
+
 export function DashboardPage() {
-  const { settings, theme, toast } = useAuth();
+  const { settings, toast } = useAuth();
   const symbol = settings?.currency_symbol || '₹';
-  const isDark = theme === 'dark';
 
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -93,6 +95,16 @@ export function DashboardPage() {
   useEffect(() => {
     fetchDashboard();
   }, [fetchDashboard]);
+
+  const [attention, setAttention] = useState<NotificationItem[]>([]);
+  const [attentionFailed, setAttentionFailed] = useState(false);
+
+  useEffect(() => {
+    api
+      .get<{ notifications: NotificationItem[] }>('/api/notifications')
+      .then((res) => setAttention(res.notifications || []))
+      .catch(() => setAttentionFailed(true));
+  }, []);
 
   const openAllActivity = async () => {
     setActivityModalOpen(true);
@@ -162,15 +174,9 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-8">
-      {/* Minimal Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Welcome back.</h1>
-          <p className="text-sm text-[var(--text-secondary)] mt-1">
-            Here's what's happening at ADNEXA.
-          </p>
-        </div>
-        <div className="text-xs text-[var(--text-muted)] font-medium">{currentDateLabel}</div>
+      <div>
+        <h1 className="text-3xl">{greeting()}</h1>
+        <p className="text-sm text-[var(--text-secondary)] mt-1.5">{currentDateLabel}</p>
       </div>
 
       {/* Small Dismissible Onboarding Hint (ONLY when DB is empty) */}
@@ -198,89 +204,32 @@ export function DashboardPage() {
         </div>
       )}
 
-      {/* ONLY FOUR Main KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* 1. Total Revenue */}
-        <div className="surface-card surface-card-hover p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[var(--text-secondary)]">Total Revenue</span>
-            <IndianRupee className="w-4 h-4 text-[var(--text-muted)]" />
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-stretch">
+        <section className="surface-card p-5 sm:p-7 xl:col-span-2 min-w-0 flex flex-col">
+          <h2 className="!text-sm font-medium text-[var(--text-secondary)]">Collected this month</h2>
+          <div className="display font-mono-num text-[clamp(2.25rem,6vw,4.25rem)] mt-2 break-words">
+            {formatCurrency(kpis.revenue_this_month, symbol)}
           </div>
-          <div className="mt-3 text-2xl font-semibold tracking-tight font-mono-num">
-            {formatCurrency(kpis.total_revenue, symbol)}
-          </div>
-          <div className="mt-2 flex items-center gap-1.5 text-xs">
-            <span
-              className={
-                kpis.revenue_growth_pct >= 0
-                  ? 'text-emerald-400 font-medium'
-                  : 'text-rose-400 font-medium'
-              }
-            >
-              {kpis.revenue_growth_pct >= 0 ? '+' : ''}
-              {kpis.revenue_growth_pct}%
+          <p className="text-sm text-[var(--text-secondary)] mt-2.5">
+            {kpis.revenue_prev_month > 0 ? (
+              <>
+                <span className={`font-semibold ${kpis.revenue_growth_pct >= 0 ? 'text-positive' : 'text-negative'}`}>
+                  {kpis.revenue_growth_pct >= 0 ? '+' : ''}
+                  {kpis.revenue_growth_pct}%
+                </span>{' '}
+                against {formatCurrency(kpis.revenue_prev_month, symbol)} last month
+              </>
+            ) : (
+              'Nothing was collected last month'
+            )}
+          </p>
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mt-8 mb-5">
+          <div className="text-sm">
+            <span className="font-semibold font-mono-num">{formatCurrency(periodTotal, symbol)}</span>{' '}
+            <span className="text-[var(--text-muted)]">
+              {metric} over {period === '6m' ? '6 months' : period === '12m' ? '12 months' : '4 years'}
             </span>
-            <span className="text-[var(--text-muted)]">vs previous month</span>
-          </div>
-        </div>
-
-        {/* 2. Outstanding */}
-        <Link to="/invoices" className="surface-card surface-card-hover p-5 block">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[var(--text-secondary)]">Outstanding</span>
-            <Clock className="w-4 h-4 text-[var(--text-muted)]" />
-          </div>
-          <div className="mt-3 text-2xl font-semibold tracking-tight font-mono-num">
-            {formatCurrency(kpis.outstanding_payments, symbol)}
-          </div>
-          <div className="mt-2 text-xs text-[var(--text-muted)]">
-            {kpis.pending_invoices_count === 0
-              ? 'All invoices settled'
-              : `${kpis.pending_invoices_count} unpaid invoice${kpis.pending_invoices_count === 1 ? '' : 's'}`}
-          </div>
-        </Link>
-
-        {/* 3. Active Projects */}
-        <Link to="/projects" className="surface-card surface-card-hover p-5 block">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[var(--text-secondary)]">Active Projects</span>
-            <FolderKanban className="w-4 h-4 text-[var(--text-muted)]" />
-          </div>
-          <div className="mt-3 text-2xl font-semibold tracking-tight font-mono-num">
-            {kpis.active_projects}
-          </div>
-          <div className="mt-2 text-xs text-[var(--text-muted)]">
-            {kpis.total_projects} total in studio
-          </div>
-        </Link>
-
-        {/* 4. Total Clients */}
-        <Link to="/clients" className="surface-card surface-card-hover p-5 block">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[var(--text-secondary)]">Total Clients</span>
-            <Users className="w-4 h-4 text-[var(--text-muted)]" />
-          </div>
-          <div className="mt-3 text-2xl font-semibold tracking-tight font-mono-num">
-            {kpis.total_clients}
-          </div>
-          <div className="mt-2 text-xs text-[var(--text-muted)]">Registered accounts</div>
-        </Link>
-      </div>
-
-      {/* ONE Large Spacious Revenue Chart */}
-      <section className="surface-card p-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-          <div>
-            <h2 className="text-sm font-semibold tracking-tight">Revenue Overview</h2>
-            <div className="mt-1 flex items-baseline gap-2.5">
-              <span className="text-xl font-semibold font-mono-num">
-                {formatCurrency(periodTotal, symbol)}
-              </span>
-              <span className="text-xs text-[var(--text-muted)]">
-                {metric === 'collected' ? 'Collected payments' : 'Billed invoices'} ·{' '}
-                {period === '6m' ? 'Last 6 months' : period === '12m' ? 'Last 12 months' : 'Yearly'}
-              </span>
-            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -336,44 +285,43 @@ export function DashboardPage() {
           </div>
         </div>
 
-        <div className="h-72 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={chartSeries} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+        <div className="flex-1 min-h-60 w-full">
+          <ResponsiveContainer width="100%" height="100%" minHeight={240}>
+            <AreaChart data={chartSeries} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="overviewRevFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={isDark ? '#cbd5e1' : '#334155'} stopOpacity={0.14} />
-                  <stop offset="100%" stopColor={isDark ? '#cbd5e1' : '#334155'} stopOpacity={0} />
+                  <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.28} />
+                  <stop offset="100%" stopColor="var(--accent)" stopOpacity={0} />
                 </linearGradient>
               </defs>
               <CartesianGrid
                 vertical={false}
-                strokeDasharray="3 3"
-                stroke={isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.07)'}
+                stroke="var(--chart-grid)"
               />
               <XAxis
                 dataKey="label"
                 axisLine={false}
                 tickLine={false}
-                tick={{ fontSize: 11, fill: '#6b7280' }}
+                tick={{ fontSize: 11, fill: 'var(--chart-axis)' }}
                 dy={8}
               />
               <YAxis
                 axisLine={false}
                 tickLine={false}
-                tick={{ fontSize: 11, fill: '#6b7280' }}
+                tick={{ fontSize: 11, fill: 'var(--chart-axis)' }}
                 tickFormatter={(v) => formatCompactCurrency(v, symbol)}
               />
               <Tooltip
-                cursor={{ stroke: isDark ? 'rgba(255,255,255,0.18)' : 'rgba(15,23,42,0.2)', strokeWidth: 1 }}
+                cursor={{ stroke: 'var(--border-strong)', strokeWidth: 1 }}
                 contentStyle={{
-                  backgroundColor: isDark ? '#16181d' : '#ffffff',
-                  border: isDark ? '1px solid rgba(255,255,255,0.1)' : '1px solid rgba(15,23,42,0.1)',
+                  backgroundColor: 'var(--bg-surface-2)',
+                  border: '1px solid var(--border-strong)',
                   borderRadius: 8,
                   fontSize: 12,
-                  color: isDark ? '#f3f4f6' : '#111827',
+                  color: 'var(--text-primary)',
                   padding: '8px 12px',
                 }}
-                labelStyle={{ color: '#6b7280', marginBottom: 4, fontSize: 11 }}
+                labelStyle={{ color: 'var(--text-secondary)', marginBottom: 4, fontSize: 11 }}
                 formatter={(val: any) => [
                   formatCurrency(Number(val), symbol),
                   metric === 'collected' ? 'Collected' : 'Billed',
@@ -382,20 +330,98 @@ export function DashboardPage() {
               <Area
                 type="monotone"
                 dataKey={metric}
-                stroke={isDark ? '#e2e8f0' : '#1e293b'}
-                strokeWidth={1.85}
+                stroke="var(--accent)"
+                strokeWidth={2.25}
                 fill="url(#overviewRevFill)"
                 activeDot={{
                   r: 4,
-                  fill: isDark ? '#f4f4f5' : '#18181b',
-                  stroke: isDark ? '#0b0c0e' : '#ffffff',
+                  fill: 'var(--accent)',
+                  stroke: 'var(--bg-surface)',
                   strokeWidth: 2,
                 }}
               />
             </AreaChart>
           </ResponsiveContainer>
         </div>
-      </section>
+        </section>
+
+        <section className="surface-card flex flex-col">
+          <div className="px-5 py-4 border-b border-[var(--border-subtle)]">
+            <h2 className="font-semibold">Needs attention</h2>
+          </div>
+          {attentionFailed ? (
+            <p className="p-5 text-sm text-[var(--text-secondary)]">Reminders couldn't load. Reload to try again.</p>
+          ) : attention.length === 0 ? (
+            <p className="p-5 text-sm text-[var(--text-secondary)]">
+              Nothing is overdue or due in the next 7 days.
+            </p>
+          ) : (
+            <ul className="divide-y divide-[var(--border-subtle)]">
+              {attention.slice(0, 5).map((n) => {
+                const overdueInvoice = n.id.startsWith('inv-ov-');
+                return (
+                  <li key={n.id}>
+                    <Link to={overdueInvoice ? `${n.link}?send=1` : n.link} className="block px-5 py-4 row-hover">
+                      <div className={`text-xs font-semibold ${n.severity === 'danger' ? 'text-negative' : 'text-warning'}`}>
+                        {n.category}
+                      </div>
+                      <div className="text-sm font-medium mt-0.5">{humanizeDates(n.title)}</div>
+                      <div className="text-xs text-[var(--text-secondary)] mt-0.5">{humanizeDates(n.subtitle)}</div>
+                      {overdueInvoice && (
+                        <div className="text-xs font-semibold text-accent-text mt-2">Send reminder</div>
+                      )}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {attention.length > 5 && (
+            <p className="px-5 py-3 mt-auto border-t border-[var(--border-subtle)] text-xs text-[var(--text-secondary)]">
+              {attention.length - 5} more under the bell at the top of the page
+            </p>
+          )}
+        </section>
+      </div>
+
+      <div className="surface-card grid grid-cols-2 lg:grid-cols-4 overflow-hidden">
+        {[
+          {
+            to: '/invoices',
+            label: 'Outstanding',
+            value: formatCurrency(kpis.outstanding_payments, symbol),
+            detail: `${kpis.pending_invoices_count} unpaid invoice${kpis.pending_invoices_count === 1 ? '' : 's'}`,
+          },
+          {
+            to: '/reports',
+            label: 'Net profit, all time',
+            value: formatCurrency(kpis.net_profit, symbol),
+            detail: `${formatCurrency(kpis.total_revenue, symbol)} collected`,
+          },
+          {
+            to: '/projects',
+            label: 'Active projects',
+            value: String(kpis.active_projects),
+            detail: `${kpis.total_projects} in total`,
+          },
+          {
+            to: '/clients',
+            label: 'Clients',
+            value: String(kpis.total_clients),
+            detail: 'View directory',
+          },
+        ].map((stat, i) => (
+          <Link
+            key={stat.label}
+            to={stat.to}
+            className={`p-5 row-hover min-w-0 border-[var(--border-subtle)] ${i % 2 ? 'border-l' : ''} ${i > 1 ? 'border-t lg:border-t-0' : ''} ${i === 2 ? 'lg:border-l' : ''}`}
+          >
+            <div className="text-sm text-[var(--text-secondary)]">{stat.label}</div>
+            <div className="text-xl sm:text-2xl font-semibold font-mono-num mt-1 break-words">{stat.value}</div>
+            <div className="text-xs text-[var(--text-muted)] mt-1">{stat.detail}</div>
+          </Link>
+        ))}
+      </div>
 
       {/* Two-Column Bottom Layout: Active Projects & Recent Activity */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -426,7 +452,7 @@ export function DashboardPage() {
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="text-[13.5px] font-medium text-[var(--text-primary)] truncate">
+                      <div className="text-sm font-medium text-[var(--text-primary)] truncate">
                         {project.name}
                       </div>
                       <div className="text-xs text-[var(--text-muted)] mt-0.5 truncate">
@@ -443,11 +469,11 @@ export function DashboardPage() {
                         className="h-full rounded-full transition-all"
                         style={{
                           width: `${project.progress}%`,
-                          backgroundColor: 'var(--accent-bar)',
+                          backgroundColor: 'var(--accent)',
                         }}
                       />
                     </div>
-                    <span className="text-[11px] font-mono-num text-[var(--text-muted)] w-8 text-right">
+                    <span className="text-[12px] font-mono-num text-[var(--text-muted)] w-8 text-right">
                       {project.progress}%
                     </span>
                   </div>
@@ -487,15 +513,15 @@ export function DashboardPage() {
                       <ActivityIcon type={act.entity_type} />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-[13px] text-[var(--text-primary)] leading-snug">
+                      <p className="text-sm text-[var(--text-primary)] leading-snug">
                         {act.title}
                       </p>
-                      <p className="text-[11px] text-[var(--text-muted)] capitalize mt-0.5">
+                      <p className="text-[12px] text-[var(--text-muted)] capitalize mt-0.5">
                         {act.entity_type} · {act.action}
                       </p>
                     </div>
                   </div>
-                  <span className="text-[11px] text-[var(--text-muted)] shrink-0 whitespace-nowrap">
+                  <span className="text-[12px] text-[var(--text-muted)] shrink-0 whitespace-nowrap">
                     {formatRelativeTime(act.created_at)}
                   </span>
                 </div>
@@ -527,12 +553,12 @@ export function DashboardPage() {
                   </div>
                   <div className="min-w-0">
                     <p className="text-xs font-medium text-[var(--text-primary)]">{act.title}</p>
-                    <p className="text-[11px] text-[var(--text-muted)] capitalize mt-0.5">
+                    <p className="text-[12px] text-[var(--text-muted)] capitalize mt-0.5">
                       {act.entity_type} · {act.action}
                     </p>
                   </div>
                 </div>
-                <span className="text-[11px] text-[var(--text-muted)] shrink-0">
+                <span className="text-[12px] text-[var(--text-muted)] shrink-0">
                   {new Date(act.created_at).toLocaleString('en-IN', {
                     day: '2-digit',
                     month: 'short',

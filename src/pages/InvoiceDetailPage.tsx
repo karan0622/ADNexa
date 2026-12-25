@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Download,
@@ -15,6 +15,8 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { PAYMENT_METHODS, formatCurrency, formatDate, todayISO } from '@/lib/format';
 import { generateInvoicePDF } from '@/lib/pdf';
+import { isOverdue, upiQrDataUrl } from '@/lib/share';
+import { SendInvoiceModal } from '@/components/SendInvoiceModal';
 import { Badge } from '@/components/ui/Badge';
 import { Modal, ConfirmDialog } from '@/components/ui/Modal';
 import { PageLoader } from '@/components/ui/EmptyState';
@@ -49,6 +51,22 @@ export function InvoiceDetailPage() {
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const sendOpen = searchParams.get('send') === '1';
+  const setSendOpen = (open: boolean) => setSearchParams(open ? { send: '1' } : {}, { replace: true });
+  const [upiQr, setUpiQr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!invoice) return;
+    let active = true;
+    upiQrDataUrl(invoice, settings)
+      .then((url) => active && setUpiQr(url))
+      .catch(() => active && setUpiQr(null));
+    return () => {
+      active = false;
+    };
+  }, [invoice, settings]);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -177,6 +195,7 @@ export function InvoiceDetailPage() {
   };
 
   const canPay = !['Draft', 'Cancelled', 'Paid'].includes(invoice.status) && invoice.balance_due > 0;
+  const logoUrl = invoice.business_snapshot?.logo_url || settings?.logo_url;
   const siteDisplay = (biz.website || 'ADNEXA STUDIO').replace(/^https?:\/\//i, '').toUpperCase();
 
   return (
@@ -235,8 +254,15 @@ export function InvoiceDetailPage() {
             </>
           )}
 
+          {!['Draft', 'Cancelled'].includes(invoice.status) && (
+            <button type="button" onClick={() => setSendOpen(true)} className="btn-primary text-xs">
+              <Send className="w-3.5 h-3.5" />
+              {isOverdue(invoice) ? 'Send reminder' : 'Send invoice'}
+            </button>
+          )}
+
           {canPay && (
-            <button type="button" onClick={openPaymentModal} className="btn-primary text-xs">
+            <button type="button" onClick={openPaymentModal} className="btn-secondary text-xs">
               <CreditCard className="w-3.5 h-3.5" />
               Record Payment
             </button>
@@ -261,7 +287,7 @@ export function InvoiceDetailPage() {
             <button
               type="button"
               onClick={() => setConfirmCancel(true)}
-              className="btn-secondary !text-rose-400 text-xs"
+              className="btn-secondary !text-negative text-xs"
             >
               <Ban className="w-3.5 h-3.5" />
               Cancel
@@ -273,13 +299,16 @@ export function InvoiceDetailPage() {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* Clean Minimalist White Editorial Invoice Sheet (8 cols) */}
         <div className="xl:col-span-8">
-          <div className="print-only-sheet bg-white text-zinc-900 rounded-xl shadow-2xl border border-zinc-200 px-8 sm:px-12 py-10 sm:py-12">
+          <div className="print-only-sheet bg-white text-zinc-900 rounded-xl shadow-2xl border border-zinc-200 px-5 sm:px-12 py-8 sm:py-12">
+            {logoUrl && (
+              <img src={logoUrl} alt={biz.business_name} className="h-12 max-w-48 object-contain object-left mb-6" />
+            )}
             {/* Header Row */}
-            <div className="flex items-start justify-between gap-4 pb-6 border-b-[1.5px] border-zinc-800">
+            <div className="flex flex-col sm:flex-row items-start justify-between gap-2 sm:gap-4 pb-6 border-b-[1.5px] border-zinc-800">
               <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-zinc-900">
                 INVOICE
               </h2>
-              <div className="text-right text-[11px] sm:text-xs text-zinc-600 leading-relaxed pt-1">
+              <div className="sm:text-right text-xs text-zinc-600 leading-relaxed pt-1">
                 <div className="font-mono-num">NO. {invoice.invoice_number}</div>
                 <div>DUE {formatLongUpperDate(invoice.due_date)}</div>
               </div>
@@ -292,7 +321,7 @@ export function InvoiceDetailPage() {
                   {biz.business_name}
                 </div>
                 {biz.tagline && (
-                  <div className="text-[11px] uppercase tracking-wide text-zinc-500 mt-0.5">
+                  <div className="text-[12px] uppercase tracking-wide text-zinc-500 mt-0.5">
                     {biz.tagline}
                   </div>
                 )}
@@ -310,7 +339,7 @@ export function InvoiceDetailPage() {
                   {invoice.client_company_snapshot || invoice.client_name_snapshot}
                 </div>
                 {invoice.client_company_snapshot && invoice.client_name_snapshot && (
-                  <div className="text-[11px] uppercase tracking-wide text-zinc-500 mt-0.5">
+                  <div className="text-[12px] uppercase tracking-wide text-zinc-500 mt-0.5">
                     {invoice.client_name_snapshot}
                   </div>
                 )}
@@ -332,22 +361,22 @@ export function InvoiceDetailPage() {
             <div className="mt-2">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-[#EEF3F6] border-b-[1.5px] border-zinc-800 text-zinc-900">
-                    <th className="py-3 px-3 font-semibold w-16">Item</th>
-                    <th className="py-3 px-3 font-semibold">Description</th>
-                    <th className="py-3 px-3 font-semibold text-right w-28">Price</th>
-                    <th className="py-3 px-3 font-semibold text-right w-32">Amount</th>
+                  <tr className="bg-[#f4f0ed] border-b-[1.5px] border-zinc-800 text-zinc-900">
+                    <th className="py-3 px-2 sm:px-3 font-semibold sm:w-16">Item</th>
+                    <th className="py-3 px-2 sm:px-3 font-semibold">Description</th>
+                    <th className="py-3 px-2 sm:px-3 font-semibold text-right sm:w-28">Price</th>
+                    <th className="py-3 px-2 sm:px-3 font-semibold text-right sm:w-32">Amount</th>
                   </tr>
                 </thead>
                 <tbody className="border-b-[1.5px] border-zinc-800">
                   {(invoice.items || []).map((item, idx) => (
                     <tr key={item.id || idx}>
-                      <td className="py-3.5 px-3 font-mono-num text-zinc-600">{item.quantity}</td>
-                      <td className="py-3.5 px-3 text-zinc-800">{item.description}</td>
-                      <td className="py-3.5 px-3 text-right font-mono-num text-zinc-600">
+                      <td className="py-3.5 px-2 sm:px-3 font-mono-num text-zinc-600">{item.quantity}</td>
+                      <td className="py-3.5 px-2 sm:px-3 text-zinc-800">{item.description}</td>
+                      <td className="py-3.5 px-2 sm:px-3 text-right font-mono-num text-zinc-600">
                         {formatCurrency(item.unit_price, symbol)}
                       </td>
-                      <td className="py-3.5 px-3 text-right font-mono-num text-zinc-800">
+                      <td className="py-3.5 px-2 sm:px-3 text-right font-mono-num text-zinc-800">
                         {formatCurrency(item.line_total, symbol)}
                       </td>
                     </tr>
@@ -392,6 +421,12 @@ export function InvoiceDetailPage() {
                     <div className="font-mono-num text-zinc-600">{biz.upi_id}</div>
                   </div>
                 )}
+                {upiQr && (
+                  <div className="flex items-center gap-3 pt-1">
+                    <img src={upiQr} alt={`UPI payment QR code for ${formatCurrency(invoice.balance_due, symbol)}`} className="w-28 h-28 -ml-1" />
+                    <div className="text-zinc-600 max-w-32">Scan to pay the balance with any UPI app</div>
+                  </div>
+                )}
                 {!biz.bank_name && !biz.bank_account_number && !biz.upi_id && (
                   <div className="text-zinc-500">Bank Transfer / UPI</div>
                 )}
@@ -418,15 +453,15 @@ export function InvoiceDetailPage() {
                   </div>
                 )}
 
-                <div className="flex justify-between items-center bg-[#EEF3F6] border-b-[1.5px] border-zinc-800 px-3 py-3 mt-2">
-                  <span className="font-bold uppercase tracking-wide text-zinc-900">TOTAL</span>
-                  <span className="font-mono-num font-bold text-sm text-zinc-900">
+                <div className="flex justify-between items-center bg-[#ff6a2b] text-[#1a0d06] px-3 py-3 mt-2">
+                  <span className="font-bold uppercase tracking-wide">TOTAL</span>
+                  <span className="font-mono-num font-bold text-base">
                     {formatCurrency(invoice.grand_total, symbol)}
                   </span>
                 </div>
 
                 {invoice.amount_paid > 0 && (
-                  <div className="space-y-1.5 px-3 pt-1 text-[11px]">
+                  <div className="space-y-1.5 px-3 pt-1 text-[12px]">
                     <div className="flex justify-between text-zinc-600">
                       <span className="uppercase">Paid</span>
                       <span className="font-mono-num">{formatCurrency(invoice.amount_paid, symbol)}</span>
@@ -448,11 +483,11 @@ export function InvoiceDetailPage() {
             <div className="flex items-end justify-between gap-4 mt-14 pt-4">
               <div>
                 <div className="w-36 border-b border-zinc-700 mb-2" />
-                <div className="text-[11px] font-bold uppercase tracking-widest text-zinc-900">
+                <div className="text-[12px] font-bold uppercase tracking-widest text-zinc-900">
                   SIGNATURE
                 </div>
               </div>
-              <div className="text-[11px] uppercase tracking-wider text-zinc-500">
+              <div className="text-[12px] uppercase tracking-wider text-zinc-500">
                 {siteDisplay}
               </div>
             </div>
@@ -472,7 +507,7 @@ export function InvoiceDetailPage() {
               </div>
               <div className="flex justify-between">
                 <span className="text-[var(--text-secondary)]">Paid</span>
-                <span className="font-mono-num font-medium text-emerald-400">
+                <span className="font-mono-num font-medium text-positive">
                   {formatCurrency(invoice.amount_paid, symbol)}
                 </span>
               </div>
@@ -492,21 +527,21 @@ export function InvoiceDetailPage() {
                     }}
                   />
                 </div>
-                <div className="text-[11px] text-[var(--text-muted)] mt-1.5 text-right">
+                <div className="text-[12px] text-[var(--text-muted)] mt-1.5 text-right">
                   {Math.min(100, Math.round((invoice.amount_paid / invoice.grand_total) * 100))}% collected
                 </div>
               </div>
             )}
 
             {canPay && (
-              <button type="button" onClick={openPaymentModal} className="btn-primary w-full text-xs">
+              <button type="button" onClick={openPaymentModal} className="btn-secondary w-full text-xs">
                 <CreditCard className="w-3.5 h-3.5" />
                 Record Partial / Full Payment
               </button>
             )}
 
             {invoice.status === 'Paid' && (
-              <div className="flex items-center gap-2 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-300">
+              <div className="flex items-center gap-2 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs text-positive">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>This invoice is fully paid.</span>
               </div>
@@ -527,12 +562,12 @@ export function InvoiceDetailPage() {
                   <div key={pay.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
                     <div>
                       <div className="font-mono-num font-medium">{pay.payment_code}</div>
-                      <div className="text-[11px] text-[var(--text-muted)]">
+                      <div className="text-[12px] text-[var(--text-muted)]">
                         {formatDate(pay.payment_date)} · {pay.payment_method}
                         {pay.reference_number ? ` · ${pay.reference_number}` : ''}
                       </div>
                     </div>
-                    <span className="font-mono-num font-semibold text-emerald-400">
+                    <span className="font-mono-num font-semibold text-positive">
                       +{formatCurrency(pay.amount, symbol)}
                     </span>
                   </div>
@@ -542,6 +577,12 @@ export function InvoiceDetailPage() {
           </div>
         </div>
       </div>
+
+      <SendInvoiceModal
+        invoice={invoice}
+        open={sendOpen && !['Draft', 'Cancelled'].includes(invoice.status)}
+        onClose={() => setSendOpen(false)}
+      />
 
       {/* Record Payment Modal */}
       <Modal

@@ -117,6 +117,11 @@ export function formatDate(dateStr?: string | null): string {
   return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
+/** Server-written reminders carry ISO dates; show them the way the rest of the app does. */
+export function humanizeDates(text: string): string {
+  return text.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (iso) => formatDate(iso));
+}
+
 export function todayISO(): string {
   const now = new Date();
   const y = now.getFullYear();

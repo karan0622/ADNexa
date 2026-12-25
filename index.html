@@ -4,14 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ADNEXA Studio OS — Agency Management Platform</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
-      rel="stylesheet"
-    />
+    <meta name="description" content="ADNEXA Studio OS: projects, clients, invoices and cash flow for the studio." />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#0f0d0c" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script>
+      try {
+        if (localStorage.getItem('adnexa_theme') === 'light') document.documentElement.classList.remove('dark');
+      } catch (e) {}
+    </script>
   </head>
-  <body class="bg-[#09090B] text-[#FAFAFA] antialiased selection:bg-violet-500/30 selection:text-violet-200">
+  <body class="antialiased selection:bg-accent selection:text-accent-ink">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

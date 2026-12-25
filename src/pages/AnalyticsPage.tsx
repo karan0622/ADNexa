@@ -22,18 +22,17 @@ import { exportToCSV, exportToExcel } from '@/lib/export';
 import { PageLoader } from '@/components/ui/EmptyState';
 import type { AnalyticsData } from '@/types';
 
-const CHART_PALETTE = ['#64748b', '#94a3b8', '#475569', '#10b981', '#cbd5e1', '#334155'];
+const CHART_PALETTE = ['#ff6a2b', '#3f8fd6', '#e0b13a', '#2f9e74', '#b678d6', '#9a8c82'];
 
 export function AnalyticsPage() {
-  const { settings, theme, toast } = useAuth();
+  const { settings, toast } = useAuth();
   const symbol = settings?.currency_symbol || '₹';
-  const isDark = theme === 'dark';
   const tooltipStyle = {
-    backgroundColor: isDark ? '#16181d' : '#ffffff',
-    border: isDark ? '1px solid rgba(255,255,255,0.1)' : '1px solid rgba(15,23,42,0.1)',
+    backgroundColor: 'var(--bg-surface-2)',
+    border: '1px solid var(--border-strong)',
     borderRadius: 8,
     fontSize: 12,
-    color: isDark ? '#f3f4f6' : '#111827',
+    color: 'var(--text-primary)',
   };
 
   const [fy, setFy] = useState<string>('');
@@ -126,7 +125,7 @@ export function AnalyticsPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Financial Reports</h1>
           <p className="text-sm text-[var(--text-secondary)] mt-1">
-            Comprehensive revenue, expenses, cash profit, client profitability, and Indian Financial Year analytics.
+            Revenue, expenses and profit by financial year.
           </p>
         </div>
 
@@ -192,7 +191,7 @@ export function AnalyticsPage() {
           <div className="text-xs text-[var(--text-secondary)]">Net Cash Profit</div>
           <div
             className={`text-2xl font-semibold font-mono-num mt-2 ${
-              summary.net_profit >= 0 ? 'text-emerald-400' : 'text-rose-400'
+              summary.net_profit >= 0 ? 'text-positive' : 'text-negative'
             }`}
           >
             {formatCurrency(summary.net_profit, symbol)}
@@ -203,77 +202,26 @@ export function AnalyticsPage() {
         </div>
       </div>
 
-      {/* Secondary Operational & Receivable Metrics */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <div className="surface-card p-4">
-          <div className="text-[11px] text-[var(--text-muted)]">Outstanding Receivables</div>
-          <div className="text-lg font-semibold font-mono-num mt-1">
-            {formatCurrency(summary.outstanding_receivables, symbol)}
+      {/* Supporting figures, one quiet panel instead of eight more cards */}
+      <dl className="surface-card p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-5">
+        {[
+          ['Outstanding', formatCurrency(summary.outstanding_receivables, symbol), `${summary.pending_invoices_count ?? 0} unpaid invoices`],
+          ['Projects completed', `${summary.completed_projects ?? 0} of ${summary.total_projects ?? 0}`, ''],
+          ['Average project', formatCurrency(summary.avg_project_value, symbol), ''],
+          ['Average invoice', formatCurrency(summary.avg_invoice_value, symbol), ''],
+          ['Best month', summary.best_month?.label || '—', summary.best_month ? formatCurrency(summary.best_month.collected, symbol) : ''],
+          ['Top client', summary.highest_value_client?.name || '—', summary.highest_value_client ? formatCurrency(summary.highest_value_client.collected, symbol) : ''],
+          ['Most profitable project', summary.most_profitable_project?.name || '—', summary.most_profitable_project ? `${formatCurrency(summary.most_profitable_project.profit, symbol)} net profit` : ''],
+        ].map(([label, value, detail]) => (
+          <div key={label} className="min-w-0">
+            <dt className="text-xs text-[var(--text-muted)]">{label}</dt>
+            <dd className="mt-0.5">
+              <span className="block text-base font-semibold font-mono-num truncate" title={value}>{value}</span>
+              {detail && <span className="block text-xs font-mono-num text-[var(--text-secondary)]">{detail}</span>}
+            </dd>
           </div>
-        </div>
-        <div className="surface-card p-4">
-          <div className="text-[11px] text-[var(--text-muted)]">Pending Invoices</div>
-          <div className="text-lg font-semibold font-mono-num mt-1">
-            {summary.pending_invoices_count ?? 0}
-          </div>
-        </div>
-        <div className="surface-card p-4">
-          <div className="text-[11px] text-[var(--text-muted)]">Completed Projects</div>
-          <div className="text-lg font-semibold font-mono-num mt-1">
-            {summary.completed_projects ?? 0}{' '}
-            <span className="text-xs font-normal text-[var(--text-muted)]">
-              / {summary.total_projects ?? 0}
-            </span>
-          </div>
-        </div>
-        <div className="surface-card p-4">
-          <div className="text-[11px] text-[var(--text-muted)]">Avg Project Value</div>
-          <div className="text-lg font-semibold font-mono-num mt-1">
-            {formatCurrency(summary.avg_project_value, symbol)}
-          </div>
-        </div>
-        <div className="surface-card p-4">
-          <div className="text-[11px] text-[var(--text-muted)]">Avg Invoice Value</div>
-          <div className="text-lg font-semibold font-mono-num mt-1">
-            {formatCurrency(summary.avg_invoice_value, symbol)}
-          </div>
-        </div>
-      </div>
-
-      {/* Highlights Row */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="surface-card p-4">
-          <div className="text-[11px] text-[var(--text-muted)]">Best Performing Month</div>
-          <div className="text-sm font-semibold mt-1">
-            {summary.best_month ? summary.best_month.label : '—'}
-          </div>
-          <div className="text-xs font-mono-num text-[var(--text-secondary)] mt-0.5">
-            {summary.best_month ? formatCurrency(summary.best_month.collected, symbol) : 'No revenue yet'}
-          </div>
-        </div>
-        <div className="surface-card p-4">
-          <div className="text-[11px] text-[var(--text-muted)]">Highest-Value Client</div>
-          <div className="text-sm font-semibold mt-1 truncate">
-            {summary.highest_value_client ? summary.highest_value_client.name : '—'}
-          </div>
-          <div className="text-xs font-mono-num text-[var(--text-secondary)] mt-0.5">
-            {summary.highest_value_client
-              ? formatCurrency(summary.highest_value_client.collected, symbol)
-              : 'No payments yet'}
-          </div>
-        </div>
-        <div className="surface-card p-4">
-          <div className="text-[11px] text-[var(--text-muted)]">Most Profitable Project</div>
-          <div className="text-sm font-semibold mt-1 truncate">
-            {summary.most_profitable_project ? summary.most_profitable_project.name : '—'}
-          </div>
-          <div className="text-xs font-mono-num text-[var(--text-secondary)] mt-0.5">
-            {summary.most_profitable_project
-              ? `${formatCurrency(summary.most_profitable_project.profit, symbol)} net profit`
-              : 'No project earnings yet'}
-          </div>
-        </div>
-      </div>
+        ))}
+      </dl>
 
       {/* Charts: Revenue vs Expenses & Monthly Collected vs Billed */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
@@ -285,12 +233,12 @@ export function AnalyticsPage() {
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={data.monthly}>
-                <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="rgba(161,161,170,0.12)" />
-                <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#71717a' }} />
+                <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
+                <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: 'var(--chart-axis)' }} />
                 <YAxis
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fontSize: 11, fill: '#71717a' }}
+                  tick={{ fontSize: 11, fill: 'var(--chart-axis)' }}
                   tickFormatter={(v) => formatCompactCurrency(v, symbol)}
                 />
                 <Tooltip
@@ -298,9 +246,9 @@ export function AnalyticsPage() {
                   formatter={(v: any) => formatCurrency(Number(v), symbol)}
                 />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Line type="monotone" dataKey="collected" name="Collected" stroke={isDark ? '#e2e8f0' : '#1e293b'} strokeWidth={2} dot={false} />
-                <Line type="monotone" dataKey="expenses" name="Expenses" stroke="#e11d48" strokeWidth={1.6} dot={false} />
-                <Line type="monotone" dataKey="net_profit" name="Net Profit" stroke="#10b981" strokeWidth={1.8} dot={false} />
+                <Line type="monotone" dataKey="collected" name="Collected" stroke="var(--accent)" strokeWidth={2} dot={false} />
+                <Line type="monotone" dataKey="expenses" name="Expenses" stroke="var(--chart-axis)" strokeDasharray="5 4" strokeWidth={1.6} dot={false} />
+                <Line type="monotone" dataKey="net_profit" name="Net Profit" stroke="var(--positive)" strokeWidth={1.8} dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -314,12 +262,12 @@ export function AnalyticsPage() {
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data.monthly}>
-                <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="rgba(161,161,170,0.12)" />
-                <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#71717a' }} />
+                <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
+                <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: 'var(--chart-axis)' }} />
                 <YAxis
                   axisLine={false}
                   tickLine={false}
-                  tick={{ fontSize: 11, fill: '#71717a' }}
+                  tick={{ fontSize: 11, fill: 'var(--chart-axis)' }}
                   tickFormatter={(v) => formatCompactCurrency(v, symbol)}
                 />
                 <Tooltip
@@ -327,8 +275,8 @@ export function AnalyticsPage() {
                   formatter={(v: any) => formatCurrency(Number(v), symbol)}
                 />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Bar dataKey="collected" name="Collected" fill={isDark ? '#cbd5e1' : '#1e293b'} radius={[4, 4, 0, 0]} />
-                <Bar dataKey="billed" name="Billed" fill={isDark ? '#3f3f46' : '#cbd5e1'} radius={[4, 4, 0, 0]} />
+                <Bar dataKey="collected" name="Collected" fill="var(--accent)" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="billed" name="Billed" fill="var(--chart-neutral)" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -352,7 +300,7 @@ export function AnalyticsPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
+                  <tr className="border-b border-[var(--border-subtle)] text-[12px] text-[var(--text-muted)]">
                     <th className="py-3 px-5 font-medium">Client</th>
                     <th className="py-3 px-4 text-right font-medium">Billed</th>
                     <th className="py-3 px-4 text-right font-medium">Collected</th>
@@ -362,7 +310,7 @@ export function AnalyticsPage() {
                 </thead>
                 <tbody className="divide-y divide-[var(--border-subtle)]">
                   {data.revenue_by_client.map((c) => (
-                    <tr key={c.client_id} className="hover:bg-white/[0.02]">
+                    <tr key={c.client_id} className="hover:bg-[var(--hover-row)]">
                       <td className="py-3 px-5 font-medium">{c.name}</td>
                       <td className="py-3 px-4 text-right font-mono-num text-[var(--text-secondary)]">
                         {formatCurrency(c.billed, symbol)}
@@ -373,7 +321,7 @@ export function AnalyticsPage() {
                       <td className="py-3 px-4 text-right font-mono-num text-[var(--text-muted)]">
                         {formatCurrency(c.expenses || 0, symbol)}
                       </td>
-                      <td className="py-3 px-5 text-right font-mono-num font-medium text-emerald-400">
+                      <td className="py-3 px-5 text-right font-mono-num font-medium text-positive">
                         {formatCurrency(c.profit ?? c.collected, symbol)}
                       </td>
                     </tr>
@@ -445,7 +393,7 @@ export function AnalyticsPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
+              <tr className="border-b border-[var(--border-subtle)] text-[12px] text-[var(--text-muted)]">
                 <th className="py-3 px-5 font-medium">Month</th>
                 <th className="py-3 px-4 text-right font-medium">Billed</th>
                 <th className="py-3 px-4 text-right font-medium">Collected</th>
@@ -455,7 +403,7 @@ export function AnalyticsPage() {
             </thead>
             <tbody className="divide-y divide-[var(--border-subtle)]">
               {data.monthly.map((m) => (
-                <tr key={m.ym} className="hover:bg-white/[0.02]">
+                <tr key={m.ym} className="hover:bg-[var(--hover-row)]">
                   <td className="py-3 px-5 font-medium">{m.label}</td>
                   <td className="py-3 px-4 text-right font-mono-num text-[var(--text-secondary)]">
                     {formatCurrency(m.billed, symbol)}
@@ -468,7 +416,7 @@ export function AnalyticsPage() {
                   </td>
                   <td
                     className={`py-3 px-5 text-right font-mono-num font-medium ${
-                      m.net_profit >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      m.net_profit >= 0 ? 'text-positive' : 'text-negative'
                     }`}
                   >
                     {formatCurrency(m.net_profit, symbol)}

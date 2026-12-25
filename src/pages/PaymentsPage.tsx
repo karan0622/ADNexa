@@ -203,7 +203,7 @@ export function PaymentsPage() {
       {/* Subtle inline summary strip */}
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[var(--text-secondary)] pb-1 border-b border-[var(--border-subtle)]">
         <span>
-          Collected: <strong className="text-emerald-400 font-mono-num">{formatCurrency(totalCollected, symbol)}</strong>
+          Collected: <strong className="text-positive font-mono-num">{formatCurrency(totalCollected, symbol)}</strong>
         </span>
         <span>
           Transactions: <strong className="text-[var(--text-primary)] font-mono-num">{payments.length}</strong>
@@ -272,7 +272,7 @@ export function PaymentsPage() {
                       {pay.payment_code} · {pay.invoice_number}
                     </div>
                   </div>
-                  <span className="font-mono-num text-sm font-semibold text-emerald-400">
+                  <span className="font-mono-num text-sm font-semibold text-positive">
                     +{formatCurrency(pay.amount, symbol)}
                   </span>
                 </div>
@@ -288,7 +288,7 @@ export function PaymentsPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[var(--border-subtle)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                <tr className="border-b border-[var(--border-subtle)] text-[12px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                   <th className="py-3.5 px-4">Payment ID</th>
                   <th className="py-3.5 px-4">Date</th>
                   <th className="py-3.5 px-4">Client</th>
@@ -321,18 +321,18 @@ export function PaymentsPage() {
                         {pay.invoice_number}
                       </Link>
                       {pay.project_name && (
-                        <div className="text-[11px] text-[var(--text-muted)]">{pay.project_name}</div>
+                        <div className="text-[12px] text-[var(--text-muted)]">{pay.project_name}</div>
                       )}
                     </td>
                     <td className="py-3.5 px-4">
                       <Badge label={pay.payment_method} />
                       {pay.reference_number && (
-                        <div className="text-[10px] font-mono-num text-[var(--text-muted)] mt-1">
+                        <div className="text-[12px] font-mono-num text-[var(--text-muted)] mt-1">
                           Ref: {pay.reference_number}
                         </div>
                       )}
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono-num font-bold text-emerald-400">
+                    <td className="py-3.5 px-4 text-right font-mono-num font-bold text-positive">
                       +{formatCurrency(pay.amount, symbol)}
                     </td>
                     <td className="py-3.5 px-4 text-right">
@@ -340,7 +340,7 @@ export function PaymentsPage() {
                         type="button"
                         onClick={() => setDeleteTarget(pay)}
                         title="Delete Payment"
-                        className="p-1.5 rounded-lg hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-rose-400 cursor-pointer"
+                        className="p-1.5 rounded-lg hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-negative cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -403,20 +403,20 @@ export function PaymentsPage() {
             {selectedInvoice && (
               <div className="p-3.5 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] grid grid-cols-3 gap-2 text-xs">
                 <div>
-                  <div className="text-[10px] text-[var(--text-muted)]">Invoice Total</div>
+                  <div className="text-[12px] text-[var(--text-muted)]">Invoice Total</div>
                   <div className="font-mono-num font-semibold">
                     {formatCurrency(selectedInvoice.grand_total, symbol)}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] text-[var(--text-muted)]">Already Paid</div>
-                  <div className="font-mono-num font-semibold text-emerald-400">
+                  <div className="text-[12px] text-[var(--text-muted)]">Already Paid</div>
+                  <div className="font-mono-num font-semibold text-positive">
                     {formatCurrency(selectedInvoice.amount_paid, symbol)}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] text-[var(--text-muted)]">Remaining Due</div>
-                  <div className="font-mono-num font-bold text-amber-400">
+                  <div className="text-[12px] text-[var(--text-muted)]">Remaining Due</div>
+                  <div className="font-mono-num font-bold text-warning">
                     {formatCurrency(selectedInvoice.balance_due, symbol)}
                   </div>
                 </div>

@@ -85,7 +85,7 @@ export function ProjectDetailPage() {
             </div>
             <p className="text-xs text-[var(--text-secondary)] mt-0.5">
               <span className="font-mono-num">{project.project_code}</span> • {project.category} • Client:{' '}
-              <Link to={`/clients/${project.client_id}`} className="text-violet-400 hover:underline">
+              <Link to={`/clients/${project.client_id}`} className="text-accent-text hover:underline">
                 {project.client_company || project.client_name}
               </Link>
             </p>
@@ -120,48 +120,48 @@ export function ProjectDetailPage() {
       {/* Financial & Profitability Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
         <div className="surface-card p-4">
-          <div className="text-[11px] text-[var(--text-secondary)]">Project Budget</div>
+          <div className="text-[12px] text-[var(--text-secondary)]">Project Budget</div>
           <div className="text-xl font-bold font-mono-num mt-1">
             {formatCurrency(project.budget, symbol)}
           </div>
-          <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+          <div className="text-[12px] text-[var(--text-muted)] mt-0.5">
             Billed: {formatCurrency(project.total_billed, symbol)}
           </div>
         </div>
         <div className="surface-card p-4">
-          <div className="text-[11px] text-[var(--text-secondary)]">Amount Received</div>
-          <div className="text-xl font-bold font-mono-num text-emerald-400 mt-1">
+          <div className="text-[12px] text-[var(--text-secondary)]">Amount Received</div>
+          <div className="text-xl font-bold font-mono-num text-positive mt-1">
             {formatCurrency(project.amount_received, symbol)}
           </div>
-          <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+          <div className="text-[12px] text-[var(--text-muted)] mt-0.5">
             Auto-synced from payments
           </div>
         </div>
         <div className="surface-card p-4">
-          <div className="text-[11px] text-[var(--text-secondary)]">Remaining Amount</div>
-          <div className="text-xl font-bold font-mono-num text-amber-400 mt-1">
+          <div className="text-[12px] text-[var(--text-secondary)]">Remaining Amount</div>
+          <div className="text-xl font-bold font-mono-num text-warning mt-1">
             {formatCurrency(project.remaining_amount, symbol)}
           </div>
         </div>
         <div className="surface-card p-4">
-          <div className="text-[11px] text-[var(--text-secondary)]">Project Expenses</div>
-          <div className="text-xl font-bold font-mono-num text-rose-400 mt-1">
+          <div className="text-[12px] text-[var(--text-secondary)]">Project Expenses</div>
+          <div className="text-xl font-bold font-mono-num text-negative mt-1">
             {formatCurrency(project.total_expenses, symbol)}
           </div>
         </div>
         <div className="surface-card p-4">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] text-[var(--text-secondary)]">Net Profitability</span>
-            <TrendingUp className="w-3.5 h-3.5 text-violet-400" />
+            <span className="text-[12px] text-[var(--text-secondary)]">Net Profitability</span>
+            <TrendingUp className="w-3.5 h-3.5 text-accent-text" />
           </div>
           <div
             className={`text-xl font-bold font-mono-num mt-1 ${
-              Number(project.net_profit || 0) >= 0 ? 'text-violet-300' : 'text-rose-400'
+              Number(project.net_profit || 0) >= 0 ? 'text-accent-text' : 'text-negative'
             }`}
           >
             {formatCurrency(project.net_profit, symbol)}
           </div>
-          <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+          <div className="text-[12px] text-[var(--text-muted)] mt-0.5">
             Margin: {project.profit_margin || 0}%
           </div>
         </div>
@@ -173,7 +173,7 @@ export function ProjectDetailPage() {
           <div>
             <div className="flex items-center justify-between text-xs mb-1.5">
               <span className="font-semibold">Delivery Progress</span>
-              <span className="font-mono-num font-bold text-violet-400">{project.progress}%</span>
+              <span className="font-mono-num font-bold text-accent-text">{project.progress}%</span>
             </div>
             <div className="h-2 rounded-full bg-[var(--bg-surface-2)] overflow-hidden">
               <div
@@ -238,7 +238,7 @@ export function ProjectDetailPage() {
                     href={att.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex items-center justify-between px-3 py-2 rounded-lg bg-[var(--bg-surface-2)] text-xs text-violet-300 hover:underline"
+                    className="flex items-center justify-between px-3 py-2 rounded-lg bg-[var(--bg-surface-2)] text-xs text-accent-text hover:underline"
                   >
                     <span>{att.name}</span>
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -254,7 +254,7 @@ export function ProjectDetailPage() {
           <div className="surface-card p-5">
             <div className="flex items-center justify-between mb-3.5">
               <div className="flex items-center gap-2">
-                <FileText className="w-4 h-4 text-violet-400" />
+                <FileText className="w-4 h-4 text-accent-text" />
                 <h2 className="text-sm font-semibold">Project Invoices ({invoices.length})</h2>
               </div>
               <button
@@ -262,7 +262,7 @@ export function ProjectDetailPage() {
                 onClick={() =>
                   navigate(`/invoices/new?client_id=${project.client_id}&project_id=${project.id}`)
                 }
-                className="text-xs text-violet-400 hover:underline cursor-pointer"
+                className="text-xs text-accent-text hover:underline cursor-pointer"
               >
                 + New Invoice
               </button>
@@ -281,7 +281,7 @@ export function ProjectDetailPage() {
                   >
                     <div>
                       <div className="text-xs font-semibold font-mono-num">{inv.invoice_number}</div>
-                      <div className="text-[11px] text-[var(--text-muted)]">
+                      <div className="text-[12px] text-[var(--text-muted)]">
                         Issued {formatDate(inv.issue_date)} • Due {formatDate(inv.due_date)}
                       </div>
                     </div>
@@ -290,7 +290,7 @@ export function ProjectDetailPage() {
                         <div className="text-xs font-semibold font-mono-num">
                           {formatCurrency(inv.grand_total, symbol)}
                         </div>
-                        <div className="text-[10px] text-[var(--text-muted)] font-mono-num">
+                        <div className="text-[12px] text-[var(--text-muted)] font-mono-num">
                           Paid {formatCurrency(inv.amount_paid, symbol)}
                         </div>
                       </div>
@@ -304,7 +304,7 @@ export function ProjectDetailPage() {
 
           <div className="surface-card p-5">
             <div className="flex items-center gap-2 mb-3.5">
-              <CreditCard className="w-4 h-4 text-emerald-400" />
+              <CreditCard className="w-4 h-4 text-positive" />
               <h2 className="text-sm font-semibold">Recorded Payments ({payments.length})</h2>
             </div>
             {payments.length === 0 ? (
@@ -317,12 +317,12 @@ export function ProjectDetailPage() {
                       <div className="font-mono-num font-medium">
                         {pay.payment_code} • {pay.invoice_number}
                       </div>
-                      <div className="text-[11px] text-[var(--text-muted)]">
+                      <div className="text-[12px] text-[var(--text-muted)]">
                         {formatDate(pay.payment_date)} • {pay.payment_method}
                         {pay.reference_number ? ` • ${pay.reference_number}` : ''}
                       </div>
                     </div>
-                    <span className="font-mono-num font-bold text-emerald-400">
+                    <span className="font-mono-num font-bold text-positive">
                       +{formatCurrency(pay.amount, symbol)}
                     </span>
                   </div>
@@ -334,10 +334,10 @@ export function ProjectDetailPage() {
           <div className="surface-card p-5">
             <div className="flex items-center justify-between mb-3.5">
               <div className="flex items-center gap-2">
-                <Receipt className="w-4 h-4 text-rose-400" />
+                <Receipt className="w-4 h-4 text-negative" />
                 <h2 className="text-sm font-semibold">Direct Project Expenses ({expenses.length})</h2>
               </div>
-              <Link to={`/expenses?action=new&project_id=${project.id}`} className="text-xs text-violet-400 hover:underline">
+              <Link to={`/expenses?action=new&project_id=${project.id}`} className="text-xs text-accent-text hover:underline">
                 + Add Expense
               </Link>
             </div>
@@ -349,12 +349,12 @@ export function ProjectDetailPage() {
                   <div key={exp.id} className="py-2.5 flex items-center justify-between text-xs">
                     <div>
                       <div className="font-medium">{exp.title}</div>
-                      <div className="text-[11px] text-[var(--text-muted)]">
+                      <div className="text-[12px] text-[var(--text-muted)]">
                         {exp.category} • {formatDate(exp.expense_date)}
                         {exp.vendor ? ` • ${exp.vendor}` : ''}
                       </div>
                     </div>
-                    <span className="font-mono-num font-semibold text-rose-400">
+                    <span className="font-mono-num font-semibold text-negative">
                       -{formatCurrency(exp.amount, symbol)}
                     </span>
                   </div>
@@ -369,10 +369,10 @@ export function ProjectDetailPage() {
               <div className="space-y-2.5">
                 {activity.map((a) => (
                   <div key={a.id} className="flex items-start gap-2.5 text-xs">
-                    <span className="w-1.5 h-1.5 rounded-full bg-violet-400 mt-1.5" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-accent mt-1.5" />
                     <div>
                       <span>{a.title}</span>
-                      <span className="text-[10px] text-[var(--text-muted)] ml-2">
+                      <span className="text-[12px] text-[var(--text-muted)] ml-2">
                         {formatDate(a.created_at)}
                       </span>
                     </div>

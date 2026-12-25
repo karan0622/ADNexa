@@ -1,6 +1,28 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { upiQrDataUrl } from '@/lib/share';
 import type { BusinessSettings, Invoice } from '@/types';
+
+const ACCENT: [number, number, number] = [255, 106, 43];
+const INK: [number, number, number] = [26, 13, 6];
+
+/** Re-encodes the uploaded logo as PNG, since jsPDF can't read every upload format. */
+async function loadLogo(url?: string): Promise<{ data: string; ratio: number } | null> {
+  if (!url) return null;
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(1, 600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return { data: canvas.toDataURL('image/png'), ratio: canvas.width / canvas.height };
+  } catch {
+    return null; // an unreadable logo must never block the invoice itself
+  }
+}
 
 function money(val: number, symbol = 'Rs. '): string {
   const num = Number(val || 0);
@@ -21,10 +43,10 @@ function formatLongUpperDate(dateStr?: string | null): string {
   return `${day} ${month} ${year}`;
 }
 
-export async function generateInvoicePDF(
+export async function createInvoicePDF(
   invoice: Invoice,
   fallbackSettings?: BusinessSettings | null
-): Promise<void> {
+): Promise<{ doc: jsPDF; filename: string }> {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -53,8 +75,18 @@ export async function generateInvoicePDF(
   doc.setFillColor(255, 255, 255);
   doc.rect(0, 0, pageWidth, pageHeight, 'F');
 
-  // Top Header Row: Large bold INVOICE on left, NO. & DUE on right
+  const [logo, qr] = await Promise.all([
+    loadLogo(invoice.business_snapshot?.logo_url || fallbackSettings?.logo_url),
+    upiQrDataUrl(invoice, fallbackSettings),
+  ]);
+
+  // Top Header Row: optional logo, then large bold INVOICE on left, NO. & DUE on right
   let y = 26;
+  if (logo) {
+    const w = Math.min(50, 14 * logo.ratio);
+    doc.addImage(logo.data, 'PNG', margin, 14, w, w / logo.ratio);
+    y = 42;
+  }
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(26);
   doc.setTextColor(24, 24, 27);
@@ -167,7 +199,7 @@ export async function generateInvoicePDF(
     ]),
     theme: 'plain',
     headStyles: {
-      fillColor: [238, 243, 246],
+      fillColor: [244, 240, 237],
       textColor: [24, 24, 27],
       fontStyle: 'bold',
       fontSize: 9,
@@ -183,6 +215,10 @@ export async function generateInvoicePDF(
       1: { cellWidth: 'auto', halign: 'left' },
       2: { cellWidth: 36, halign: 'right' },
       3: { cellWidth: 38, halign: 'right' },
+    },
+    didParseCell: (hookData) => {
+      // columnStyles only reach body cells, so align the money headings here
+      if (hookData.section === 'head' && hookData.column.index >= 2) hookData.cell.styles.halign = 'right';
     },
     didDrawCell: (hookData) => {
       // Dark hairline under header row
@@ -201,7 +237,7 @@ export async function generateInvoicePDF(
   doc.line(margin, tableEndY, pageWidth - margin, tableEndY);
 
   let bottomY = tableEndY + 12;
-  if (bottomY > pageHeight - 65) {
+  if (bottomY > pageHeight - (qr ? 125 : 100)) {
     doc.addPage();
     bottomY = 24;
   }
@@ -241,6 +277,15 @@ export async function generateInvoicePDF(
     doc.text('Bank Transfer / UPI', margin, py);
   }
 
+  if (qr) {
+    doc.addImage(qr, 'PNG', margin - 1, py - 2, 28, 28);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.2);
+    doc.setTextColor(82, 82, 91);
+    doc.text(['Scan to pay the balance', 'with any UPI app'], margin + 30, py + 10);
+    py += 28;
+  }
+
   // Right: SUBTOTAL, optional DISCOUNT, TOTAL (NO GST / NO TAX!)
   const totalsX = pageWidth - margin - 74;
   const totalsW = 74;
@@ -268,17 +313,14 @@ export async function generateInvoicePDF(
     ty += 7;
   }
 
-  // Pale ice-slate shaded TOTAL box with crisp dark bottom rule
+  // Accent TOTAL box
   const totalBoxY = ty - 3.5;
-  doc.setFillColor(238, 243, 246);
+  doc.setFillColor(...ACCENT);
   doc.rect(totalsX, totalBoxY, totalsW, 11, 'F');
-  doc.setDrawColor(39, 39, 42);
-  doc.setLineWidth(0.45);
-  doc.line(totalsX, totalBoxY + 11, totalsX + totalsW, totalBoxY + 11);
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.5);
-  doc.setTextColor(24, 24, 27);
+  doc.setFontSize(10.5);
+  doc.setTextColor(...INK);
   doc.text('TOTAL', totalsX + 3, totalBoxY + 7.2);
   doc.text(money(invoice.grand_total, currPrefix), totalsX + totalsW - 3, totalBoxY + 7.2, {
     align: 'right',
@@ -326,5 +368,13 @@ export async function generateInvoicePDF(
   doc.text(siteText, pageWidth - margin, footerAnchorY + 4, { align: 'right' });
 
   const safeNum = invoice.invoice_number.replace(/[^a-zA-Z0-9_-]/g, '_');
-  doc.save(`${safeNum}.pdf`);
+  return { doc, filename: `${safeNum}.pdf` };
+}
+
+export async function generateInvoicePDF(
+  invoice: Invoice,
+  fallbackSettings?: BusinessSettings | null
+): Promise<void> {
+  const { doc, filename } = await createInvoicePDF(invoice, fallbackSettings);
+  doc.save(filename);
 }

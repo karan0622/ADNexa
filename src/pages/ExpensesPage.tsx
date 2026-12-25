@@ -318,7 +318,7 @@ export function ExpensesPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[var(--border-subtle)] text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                <tr className="border-b border-[var(--border-subtle)] text-[12px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                   <th className="py-3.5 px-4">Expense</th>
                   <th className="py-3.5 px-4">Category</th>
                   <th className="py-3.5 px-4">Date</th>
@@ -335,12 +335,12 @@ export function ExpensesPage() {
                       <div className="font-medium flex items-center gap-2">
                         <span>{exp.title}</span>
                         {exp.is_recurring && (
-                          <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border border-[var(--border-subtle)]">
+                          <span className="inline-flex items-center gap-1 text-[12px] px-1.5 py-0.5 rounded bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border border-[var(--border-subtle)]">
                             <Repeat className="w-2.5 h-2.5" /> {exp.recurring_interval}
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] text-[var(--text-muted)] font-mono-num">
+                      <div className="text-[12px] text-[var(--text-muted)] font-mono-num">
                         {exp.expense_code}
                       </div>
                     </td>
@@ -353,13 +353,13 @@ export function ExpensesPage() {
                     <td className="py-3.5 px-4 text-[var(--text-secondary)]">
                       <div>{exp.vendor || '—'}</div>
                       {exp.project_name && (
-                        <div className="text-[11px] text-violet-400">{exp.project_name}</div>
+                        <div className="text-[12px] text-accent-text">{exp.project_name}</div>
                       )}
                     </td>
                     <td className="py-3.5 px-4 text-[var(--text-secondary)]">
                       {exp.payment_method}
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono-num font-bold text-rose-400">
+                    <td className="py-3.5 px-4 text-right font-mono-num font-bold text-negative">
                       -{formatCurrency(exp.amount, symbol)}
                     </td>
                     <td className="py-3.5 px-4 text-right">
@@ -370,7 +370,7 @@ export function ExpensesPage() {
                             target="_blank"
                             rel="noreferrer"
                             title="View Receipt"
-                            className="p-1.5 rounded-lg hover:bg-white/5 text-violet-400"
+                            className="p-1.5 rounded-lg hover:bg-[var(--hover-row)] text-accent-text"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
                           </a>
@@ -378,14 +378,14 @@ export function ExpensesPage() {
                         <button
                           type="button"
                           onClick={() => openEdit(exp)}
-                          className="p-1.5 rounded-lg hover:bg-white/5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                          className="p-1.5 rounded-lg hover:bg-[var(--hover-row)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => setDeleteTarget(exp)}
-                          className="p-1.5 rounded-lg hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-rose-400 cursor-pointer"
+                          className="p-1.5 rounded-lg hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-negative cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -529,7 +529,7 @@ export function ExpensesPage() {
                 type="checkbox"
                 checked={form.is_recurring}
                 onChange={(e) => setForm({ ...form, is_recurring: e.target.checked })}
-                className="accent-violet-600"
+                className="accent-accent"
               />
               <span>Recurring Expense</span>
             </label>
@@ -569,7 +569,7 @@ export function ExpensesPage() {
                   href={form.receipt_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-xs text-violet-400 underline truncate"
+                  className="text-xs text-accent-text underline truncate"
                 >
                   Receipt attached
                 </a>

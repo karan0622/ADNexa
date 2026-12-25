@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -27,7 +27,10 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
-import { formatCurrency } from '@/lib/format';
+import { BrandMark } from '@/components/BrandMark';
+import { PageLoader } from '@/components/ui/EmptyState';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { formatCurrency, humanizeDates } from '@/lib/format';
 import type { NotificationItem } from '@/types';
 
 interface NavGroup {
@@ -173,19 +176,17 @@ export function Layout() {
               <img
                 src={settings.logo_url}
                 alt={brandName}
-                className="w-7 h-7 rounded-lg object-cover border border-[var(--border-subtle)] shrink-0"
+                className="w-8 h-8 rounded-lg object-contain border border-[var(--border-subtle)] shrink-0"
               />
             ) : (
-              <div className="w-7 h-7 rounded-lg bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] flex items-center justify-center font-semibold text-xs shrink-0">
-                A
-              </div>
+              <BrandMark />
             )}
             {!isMini && (
               <div className="min-w-0 leading-tight">
-                <div className="font-semibold text-[13.5px] tracking-tight truncate">
+                <div className="display !leading-tight text-[15px] truncate">
                   {brandName}
                 </div>
-                <div className="text-[11px] text-[var(--text-muted)]">Studio OS</div>
+                <div className="text-[12px] text-[var(--text-muted)]">Studio OS</div>
               </div>
             )}
           </Link>
@@ -214,7 +215,7 @@ export function Layout() {
                     onClick={() =>
                       setOpenGroups((prev) => ({ ...prev, [group.key]: !isOpen }))
                     }
-                    className="w-full flex items-center justify-between px-2.5 pb-2 text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--text-secondary)] transition-colors cursor-pointer"
+                    className="w-full flex items-center justify-between px-2.5 pb-2 text-[12px] font-medium text-[var(--text-muted)] hover:text-[var(--text-secondary)] transition-colors cursor-pointer"
                   >
                     <span>{group.label}</span>
                     {isOpen ? (
@@ -236,7 +237,7 @@ export function Layout() {
                         className={({ isActive }) =>
                           `flex items-center ${
                             isMini ? 'justify-center px-2' : 'gap-2.5 px-2.5'
-                          } py-2 rounded-lg text-[13.5px] transition-colors ${
+                          } py-2.5 rounded-lg text-sm transition-colors ${
                             isActive
                               ? 'bg-[var(--active-nav)] text-[var(--text-primary)] font-medium'
                               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] row-hover'
@@ -247,7 +248,7 @@ export function Layout() {
                           <>
                             <Icon
                               className={`w-4 h-4 shrink-0 ${
-                                isActive ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'
+                                isActive ? 'text-accent-text' : 'text-[var(--text-muted)]'
                               }`}
                             />
                             {!isMini && <span className="truncate">{label}</span>}
@@ -301,6 +302,7 @@ export function Layout() {
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
+              aria-label="Close menu"
               className="absolute top-4 right-3 p-1.5 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)]"
             >
               <X className="w-4 h-4" />
@@ -323,7 +325,7 @@ export function Layout() {
               type="button"
               onClick={() => setMobileOpen(true)}
               aria-label="Open menu"
-              className="lg:hidden p-1.5 rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              className="lg:hidden p-2 rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
               <Menu className="w-4 h-4" />
             </button>
@@ -331,13 +333,14 @@ export function Layout() {
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="flex items-center justify-between gap-3 w-full max-w-xs px-3 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs text-[var(--text-muted)] transition-colors cursor-pointer"
+              aria-label="Search"
+              className="flex items-center justify-between gap-3 sm:w-full max-w-xs p-2 sm:px-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs text-[var(--text-muted)] transition-colors cursor-pointer"
             >
               <span className="flex items-center gap-2 truncate">
                 <Search className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">Search clients, projects, invoices...</span>
+                <span className="hidden sm:inline truncate">Search clients, projects, invoices...</span>
               </span>
-              <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] rounded bg-[var(--bg-surface-2)] text-[var(--text-muted)]">
+              <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[12px] rounded bg-[var(--bg-surface-2)] text-[var(--text-muted)]">
                 ⌘K
               </kbd>
             </button>
@@ -353,7 +356,7 @@ export function Layout() {
                   setNotifOpen(false);
                   setProfileOpen(false);
                 }}
-                className="btn-primary !py-1.5 !px-3.5 text-xs"
+                className="btn-secondary !py-2 !px-3.5"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>New</span>
@@ -392,6 +395,7 @@ export function Layout() {
             <button
               type="button"
               onClick={toggleTheme}
+              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
               title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
               className="p-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] row-hover transition-colors cursor-pointer"
             >
@@ -411,7 +415,7 @@ export function Layout() {
               >
                 <Bell className="w-4 h-4" />
                 {notifications.length > 0 && (
-                  <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-amber-500" />
+                  <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-accent" />
                 )}
               </button>
 
@@ -421,7 +425,7 @@ export function Layout() {
                   <div className="absolute right-0 mt-2 w-80 surface-card z-20 shadow-xl overflow-hidden">
                     <div className="px-4 py-3 border-b border-[var(--border-subtle)] flex items-center justify-between">
                       <span className="text-xs font-semibold">Reminders</span>
-                      <span className="text-[11px] text-[var(--text-muted)]">
+                      <span className="text-[12px] text-[var(--text-muted)]">
                         {notifications.length}
                       </span>
                     </div>
@@ -441,12 +445,12 @@ export function Layout() {
                             }}
                             className="w-full text-left px-4 py-3 row-hover transition-colors cursor-pointer"
                           >
-                            <div className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                            <div className="text-[12px] font-medium text-[var(--text-muted)]">
                               {n.category}
                             </div>
-                            <p className="text-xs font-medium mt-0.5">{n.title}</p>
-                            <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
-                              {n.subtitle}
+                            <p className="text-xs font-medium mt-0.5">{humanizeDates(n.title)}</p>
+                            <p className="text-[12px] text-[var(--text-secondary)] mt-0.5">
+                              {humanizeDates(n.subtitle)}
                             </p>
                           </button>
                         ))
@@ -479,7 +483,7 @@ export function Layout() {
                   <div className="absolute right-0 mt-2 w-52 surface-card p-1.5 z-20 shadow-xl">
                     <div className="px-2.5 py-2 border-b border-[var(--border-subtle)] mb-1">
                       <p className="text-xs font-medium truncate">{user?.full_name}</p>
-                      <p className="text-[11px] text-[var(--text-muted)] truncate">{user?.email}</p>
+                      <p className="text-[12px] text-[var(--text-muted)] truncate">{user?.email}</p>
                     </div>
                     <button
                       type="button"
@@ -498,7 +502,7 @@ export function Layout() {
                         setProfileOpen(false);
                         logout();
                       }}
-                      className="w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-xs text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                      className="w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-xs text-negative hover:bg-rose-500/10 cursor-pointer"
                     >
                       <LogOut className="w-3.5 h-3.5" />
                       Sign Out
@@ -511,8 +515,12 @@ export function Layout() {
         </header>
 
         {/* Generously Spaced Readable Canvas */}
-        <main className="flex-1 px-4 sm:px-6 lg:px-10 py-8 max-w-[1240px] w-full mx-auto">
-          <Outlet />
+        <main className="app-main flex-1 px-4 sm:px-6 lg:px-10 py-8 max-w-[1240px] w-full mx-auto">
+          <ErrorBoundary key={location.pathname}>
+            <Suspense fallback={<PageLoader />}>
+              <Outlet />
+            </Suspense>
+          </ErrorBoundary>
         </main>
       </div>
 
@@ -536,7 +544,7 @@ export function Layout() {
               <button
                 type="button"
                 onClick={() => setSearchOpen(false)}
-                className="text-[11px] px-1.5 py-0.5 rounded bg-[var(--bg-surface-2)] text-[var(--text-muted)] cursor-pointer"
+                className="text-[12px] px-1.5 py-0.5 rounded bg-[var(--bg-surface-2)] text-[var(--text-muted)] cursor-pointer"
               >
                 ESC
               </button>
@@ -552,7 +560,7 @@ export function Layout() {
                 <>
                   {searchResults.clients?.length > 0 && (
                     <div>
-                      <div className="px-2 pb-1 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                      <div className="px-2 pb-1 text-[12px] font-medium text-[var(--text-muted)]">
                         Clients
                       </div>
                       {searchResults.clients.map((c: any) => (
@@ -573,7 +581,7 @@ export function Layout() {
                   )}
                   {searchResults.projects?.length > 0 && (
                     <div>
-                      <div className="px-2 pb-1 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                      <div className="px-2 pb-1 text-[12px] font-medium text-[var(--text-muted)]">
                         Projects
                       </div>
                       {searchResults.projects.map((p: any) => (
@@ -594,7 +602,7 @@ export function Layout() {
                   )}
                   {searchResults.invoices?.length > 0 && (
                     <div>
-                      <div className="px-2 pb-1 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                      <div className="px-2 pb-1 text-[12px] font-medium text-[var(--text-muted)]">
                         Invoices
                       </div>
                       {searchResults.invoices.map((i: any) => (
@@ -617,7 +625,7 @@ export function Layout() {
                   )}
                   {searchResults.payments?.length > 0 && (
                     <div>
-                      <div className="px-2 pb-1 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                      <div className="px-2 pb-1 text-[12px] font-medium text-[var(--text-muted)]">
                         Payments
                       </div>
                       {searchResults.payments.map((p: any) => (
@@ -631,14 +639,14 @@ export function Layout() {
                           className="w-full flex items-center justify-between px-2.5 py-2 rounded-md text-xs row-hover cursor-pointer"
                         >
                           <span className="font-medium font-mono-num">{p.payment_code}</span>
-                          <span className="text-emerald-500">{formatCurrency(p.amount)}</span>
+                          <span className="text-positive">{formatCurrency(p.amount)}</span>
                         </button>
                       ))}
                     </div>
                   )}
                   {searchResults.expenses?.length > 0 && (
                     <div>
-                      <div className="px-2 pb-1 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                      <div className="px-2 pb-1 text-[12px] font-medium text-[var(--text-muted)]">
                         Expenses
                       </div>
                       {searchResults.expenses.map((e: any) => (
@@ -676,7 +684,7 @@ export function Layout() {
       )}
 
       {/* Sober Toast Notifications */}
-      <div className="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-xs">
+      <div role="status" className="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-xs">
         {toasts.map((t) => (
           <div
             key={t.id}
@@ -684,11 +692,11 @@ export function Layout() {
             className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] text-xs font-medium shadow-xl cursor-pointer"
           >
             {t.type === 'error' ? (
-              <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-500" />
+              <AlertCircle className="w-3.5 h-3.5 shrink-0 text-negative" />
             ) : t.type === 'info' ? (
               <Info className="w-3.5 h-3.5 shrink-0 text-[var(--text-secondary)]" />
             ) : (
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-500" />
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-positive" />
             )}
             <span className="text-[var(--text-primary)]">{t.message}</span>
           </div>
