@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # ADNEXA Studio OS — Complete Agency Management Platform
 
 **ADNEXA®** — *Creative & Advertising Studio* — *"Turning Ideas Into Impactful Ads."*
@@ -47,3 +48,6 @@ Open **http://localhost:5173** in development (or **http://localhost:4000** in p
 - **Optional Indian GST:** Tax is never auto-applied unless GST registration is configured in Settings. Automatically splits **CGST + SGST** (intra-state) or **IGST** (inter-state).
 - **Historical Snapshots:** Finalized invoices snapshot client and studio billing details so future edits never alter historical invoices.
 - **No Hidden Demo Data:** Workspaces start clean; optional clearly-labelled `[Sample]` records can be loaded and removed with one click in Settings.
+=======
+# ADNexa
+>>>>>>> da7cf4f837e4ce0f4b84382d541708c6e2bcdc96
