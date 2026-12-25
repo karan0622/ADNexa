@@ -1,0 +1,45 @@
+{
+  "name": "adnexa-studio-os",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "node --experimental-sqlite --watch server/index.js",
+    "dev:client": "vite",
+    "build": "tsc --noEmit && vite build",
+    "start": "node --experimental-sqlite server/index.js",
+    "preview": "vite preview",
+    "test:e2e": "node --experimental-sqlite scripts/verify-e2e.mjs",
+    "test:stress": "node --experimental-sqlite scripts/stress-test-1000.mjs",
+    "test:audit": "node --experimental-sqlite scripts/production-audit.mjs",
+    "db:backup": "node --experimental-sqlite scripts/backup-db.mjs backup",
+    "db:restore": "node --experimental-sqlite scripts/backup-db.mjs restore"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "jspdf": "^2.5.2",
+    "jspdf-autotable": "^3.8.4",
+    "lucide-react": "^0.475.0",
+    "multer": "^1.4.5-lts.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-router-dom": "^7.2.0",
+    "recharts": "^2.15.1",
+    "xlsx": "^0.18.5",
+    "@supabase/supabase-js": "^2.49.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.9",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.13.4",
+    "@types/react": "^19.0.6",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "tailwindcss": "^4.0.9",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.1"
+  }
+}
