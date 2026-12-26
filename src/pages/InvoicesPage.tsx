@@ -1,14 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import {
-  FileText,
-  Plus,
-  Search,
-  Download,
-  Eye,
-  Edit3,
-  Trash2,
-} from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Download, Edit3, Plus, Send, Trash2 } from 'lucide-react';
+import { DataList } from '@/components/ui/DataList';
+import { SearchInput } from '@/components/ui/Form';
+import { InvoiceTabs, PageHeader } from '@/components/ui/PageHeader';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { INVOICE_STATUSES, formatCurrency, formatDate } from '@/lib/format';
@@ -21,7 +16,6 @@ import type { Invoice, PaginationMeta } from '@/types';
 
 export function InvoicesPage() {
   const { settings, toast } = useAuth();
-  const navigate = useNavigate();
   const symbol = settings?.currency_symbol || '₹';
 
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -95,213 +89,142 @@ export function InvoicesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Invoices</h1>
-          <p className="text-sm text-[var(--text-secondary)] mt-1">
-            Sequential FY invoicing, commercial PDF previews, and payment tracking.
-          </p>
-        </div>
+      <PageHeader
+        title="Invoices"
+        summary={`${formatCurrency(totalCollected, symbol)} received of ${formatCurrency(totalBilled, symbol)} billed. ${formatCurrency(totalOutstanding, symbol)} still to come.`}
+      >
         <Link to="/invoices/new" className="btn-primary">
           <Plus className="w-4 h-4" />
-          Create Invoice
+          Create invoice
         </Link>
-      </div>
+      </PageHeader>
 
-      {/* Subtle inline summary strip */}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[var(--text-secondary)] pb-1 border-b border-[var(--border-subtle)]">
-        <span>
-          Billed: <strong className="text-[var(--text-primary)] font-mono-num">{formatCurrency(totalBilled, symbol)}</strong>
-        </span>
-        <span>
-          Collected: <strong className="text-positive font-mono-num">{formatCurrency(totalCollected, symbol)}</strong>
-        </span>
-        <span>
-          Outstanding: <strong className="text-[var(--text-primary)] font-mono-num">{formatCurrency(totalOutstanding, symbol)}</strong>
-        </span>
-      </div>
+      <InvoiceTabs />
 
-      {/* Status Tabs & Search */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1 p-0.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
-          {['All', ...INVOICE_STATUSES].map((st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setStatusFilter(st)}
-              className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                statusFilter === st
-                  ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
+      <div className="flex flex-col sm:flex-row gap-3">
+        <SearchInput value={search} onChange={setSearch} placeholder="Search by number or client" />
+        <select
+          aria-label="Status"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="input-field sm:!w-48"
+        >
+          <option value="All">Any status</option>
+          {INVOICE_STATUSES.map((st) => (
+            <option key={st} value={st}>
               {st}
-            </button>
+            </option>
           ))}
-        </div>
-
-        <div className="relative w-full lg:w-72">
-          <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search invoice # or client..."
-            className="input-field !pl-10"
-          />
-        </div>
+        </select>
       </div>
 
-      {loading ? (
+      {loading && invoices.length === 0 ? (
         <PageLoader label="Loading invoices..." />
       ) : invoices.length === 0 ? (
-        <EmptyState
-          icon={<FileText className="w-6 h-6" />}
-          title="No invoices found"
-          description="Generate your first commercial ADNEXA® invoice with automatic sequential FY numbering and crisp PDF export."
-          action={
-            <Link to="/invoices/new" className="btn-primary">
-              <Plus className="w-4 h-4" />
-              Create First Invoice
-            </Link>
-          }
-        />
+        search || statusFilter !== 'All' ? (
+          <EmptyState title="No matching invoices" description="Try another search or clear the filter." />
+        ) : (
+          <EmptyState
+            title="No invoices yet"
+            description="Create one and send it to your client on WhatsApp or email. Numbering is automatic."
+            action={
+              <Link to="/invoices/new" className="btn-primary">
+                <Plus className="w-4 h-4" />
+                Create invoice
+              </Link>
+            }
+          />
+        )
       ) : (
         <>
-          <div className="md:hidden space-y-3">
-            {invoices.map((inv) => (
-              <div key={inv.id} className="surface-card p-4 space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <Link to={`/invoices/${inv.id}`} className="font-mono-num font-semibold text-sm hover:underline">
-                    {inv.invoice_number}
-                  </Link>
-                  <Badge label={inv.status} />
-                </div>
-                <div className="text-xs text-[var(--text-secondary)]">
-                  {inv.client_company_snapshot || inv.client_name_snapshot}
-                </div>
-                <div className="flex items-center justify-between text-xs pt-2 border-t border-[var(--border-subtle)]">
-                  <span className="text-[var(--text-muted)]">Due {formatDate(inv.due_date)}</span>
-                  <div className="flex items-center gap-3">
-                    <span className="font-mono-num font-semibold">{formatCurrency(inv.grand_total, symbol)}</span>
+          <DataList
+            rows={invoices}
+            actions={(inv) => (
+              <>
+                {inv.status === 'Draft' ? (
+                  <>
+                    <Link to={`/invoices/${inv.id}/edit`} aria-label="Edit draft" title="Edit draft" className="icon-btn">
+                      <Edit3 className="w-4 h-4" />
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(inv)}
+                      aria-label="Delete draft"
+                      title="Delete draft"
+                      className="icon-btn hover:!text-negative"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {inv.balance_due > 0 && inv.status !== 'Cancelled' && (
+                      <Link
+                        to={`/invoices/${inv.id}?send=1`}
+                        aria-label={`Send ${inv.invoice_number}`}
+                        title={inv.status === 'Overdue' ? 'Send reminder' : 'Send to client'}
+                        className="icon-btn"
+                      >
+                        <Send className="w-4 h-4" />
+                      </Link>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleQuickPdf(inv)}
-                      className="text-accent-text cursor-pointer"
-                      aria-label="Download PDF"
+                      aria-label={`Download PDF of ${inv.invoice_number}`}
+                      title="Download PDF"
+                      className="icon-btn"
                     >
-                      <Download className="w-3.5 h-3.5" />
+                      <Download className="w-4 h-4" />
                     </button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="hidden md:block surface-card overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[var(--border-subtle)] text-[12px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  <th className="py-3.5 px-4">Invoice #</th>
-                  <th className="py-3.5 px-4">Client & Project</th>
-                  <th className="py-3.5 px-4">Issued / Due</th>
-                  <th className="py-3.5 px-4 text-right">Grand Total</th>
-                  <th className="py-3.5 px-4 text-right">Paid</th>
-                  <th className="py-3.5 px-4 text-right">Balance</th>
-                  <th className="py-3.5 px-4">Status</th>
-                  <th className="py-3.5 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-subtle)] text-xs">
-                {invoices.map((inv) => (
-                  <tr key={inv.id} className="row-hover transition-colors">
-                    <td className="py-3.5 px-4">
-                      <Link
-                        to={`/invoices/${inv.id}`}
-                        className="font-mono-num font-medium text-[var(--text-primary)] hover:underline"
-                      >
-                        {inv.invoice_number}
-                      </Link>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <div className="font-medium">
-                        {inv.client_company_snapshot || inv.client_name_snapshot}
-                      </div>
-                      {inv.project_name && (
-                        <div className="text-[12px] text-[var(--text-muted)]">{inv.project_name}</div>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4 text-[var(--text-secondary)]">
-                      <div>{formatDate(inv.issue_date)}</div>
-                      <div className="text-[12px] text-[var(--text-muted)]">
-                        Due {formatDate(inv.due_date)}
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-mono-num font-semibold">
-                      {formatCurrency(inv.grand_total, symbol)}
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-mono-num text-positive">
-                      {formatCurrency(inv.amount_paid, symbol)}
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-mono-num font-semibold text-warning">
-                      {formatCurrency(inv.balance_due, symbol)}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <Badge label={inv.status} />
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="inline-flex items-center gap-1">
-                        <Link
-                          to={`/invoices/${inv.id}`}
-                          title="Preview & Manage"
-                          className="p-1.5 rounded-lg hover:bg-[var(--hover-row)] text-[var(--text-secondary)] hover:text-accent-text"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                        </Link>
-                        <button
-                          type="button"
-                          onClick={() => handleQuickPdf(inv)}
-                          title="Download PDF"
-                          className="p-1.5 rounded-lg hover:bg-[var(--hover-row)] text-[var(--text-secondary)] hover:text-positive cursor-pointer"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                        </button>
-                        {inv.status === 'Draft' && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => navigate(`/invoices/${inv.id}/edit`)}
-                              title="Edit Draft"
-                              className="p-1.5 rounded-lg hover:bg-[var(--hover-row)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setDeleteTarget(inv)}
-                              title="Delete Draft"
-                              className="p-1.5 rounded-lg hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-negative cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-        <PaginationBar
-          pagination={pagination}
-          onPageChange={setPage}
-          onLimitChange={(next) => {
-            setLimit(next);
-            setPage(1);
-          }}
-        />
+                  </>
+                )}
+              </>
+            )}
+            columns={[
+              {
+                header: 'Client',
+                cell: (inv) => (
+                  <>
+                    <Link to={`/invoices/${inv.id}`} className="font-medium hover:underline">
+                      {inv.client_company_snapshot || inv.client_name_snapshot}
+                    </Link>
+                    <div className="text-xs text-[var(--text-muted)] font-mono-num">{inv.invoice_number}</div>
+                  </>
+                ),
+              },
+              { header: 'Status', phone: true, cell: (inv) => <Badge label={inv.status} /> },
+              {
+                header: 'Due',
+                phone: true,
+                cell: (inv) => (
+                  <span className={`whitespace-nowrap ${inv.status === 'Overdue' ? 'text-negative font-medium' : 'text-[var(--text-secondary)]'}`}>
+                    <span className="md:hidden">Due </span>
+                    {formatDate(inv.due_date)}
+                  </span>
+                ),
+              },
+              {
+                header: 'Total',
+                right: true,
+                phone: true,
+                cell: (inv) => <span className="font-semibold font-mono-num">{formatCurrency(inv.grand_total, symbol)}</span>,
+              },
+              {
+                header: 'Still due',
+                right: true,
+                cell: (inv) => (inv.balance_due > 0 ? formatCurrency(inv.balance_due, symbol) : <span className="text-[var(--text-muted)]">Nothing</span>),
+              },
+            ]}
+          />
+          <PaginationBar
+            pagination={pagination}
+            onPageChange={setPage}
+            onLimitChange={(next) => {
+              setLimit(next);
+              setPage(1);
+            }}
+          />
         </>
       )}
 
@@ -310,8 +233,8 @@ export function InvoicesPage() {
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDeleteDraft}
         loading={deleting}
-        title="Delete Draft Invoice"
-        message={`Delete draft "${deleteTarget?.invoice_number}"? Finalized invoices are never deleted to preserve sequential numbering.`}
+        title="Delete this draft?"
+        message={`The draft for ${deleteTarget?.client_company_snapshot || deleteTarget?.client_name_snapshot} will be deleted.`}
       />
     </div>
   );

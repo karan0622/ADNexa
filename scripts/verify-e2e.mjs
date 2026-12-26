@@ -245,7 +245,16 @@ try {
   assert.equal(analytics.data.summary.outstanding_receivables, 50000);
   console.log('✓ 13. Verified 12-month Reports analytics');
 
-  console.log('\nALL 13 END-TO-END TESTS PASSED!');
+  // 14. Sample data sits beside real records and leaves no trace when removed
+  const nextBefore = (await req('GET', '/api/invoices/next-number')).data.invoiceNumber;
+  assert.equal((await req('POST', '/api/sample-data/load')).status, 200);
+  assert.equal((await req('GET', '/api/invoices')).data.invoices.length, 6);
+  assert.equal((await req('DELETE', '/api/sample-data')).status, 200);
+  assert.equal((await req('GET', '/api/invoices')).data.invoices.length, 3);
+  assert.equal((await req('GET', '/api/invoices/next-number')).data.invoiceNumber, nextBefore);
+  console.log('✓ 14. Verified sample data loads, clears and gives back its invoice numbers');
+
+  console.log('\nALL 14 END-TO-END TESTS PASSED!');
 } finally {
   server.close();
   try {

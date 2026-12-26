@@ -262,7 +262,7 @@ export function registerSettingsRoutes(app, requireAuth) {
         await recalculateInvoiceAndProject(agencyId, invId, projectId);
       };
 
-      createSampleInvoice(
+      await createSampleInvoice(
         c1,
         { name: 'Aarav Mehta', company: '[Sample] Lumina Skincare', email: 'sample.lumina@example.com', address: 'Bandra West, Mumbai 400050', state: 'Maharashtra' },
         p1,
@@ -278,7 +278,7 @@ export function registerSettingsRoutes(app, requireAuth) {
         ]
       );
 
-      createSampleInvoice(
+      await createSampleInvoice(
         c2,
         { name: 'Priya Nair', company: '[Sample] VoltRide Mobility', email: 'sample.voltride@example.com', address: 'Indiranagar, Bengaluru 560038', state: 'Karnataka' },
         p2,
@@ -291,7 +291,7 @@ export function registerSettingsRoutes(app, requireAuth) {
         [{ amount: 130000, date: ym(0, 4), method: 'Bank Transfer', ref: 'IMPS-VOLT-442' }]
       );
 
-      createSampleInvoice(
+      await createSampleInvoice(
         c3,
         { name: 'Rohan Kapoor', company: '[Sample] BrewCraft Coffee', email: 'sample.brewcraft@example.com', address: 'Cyber Hub, Gurugram 122002', state: 'Haryana' },
         p3,
@@ -326,6 +326,14 @@ export function registerSettingsRoutes(app, requireAuth) {
       await db.prepare('DELETE FROM expenses WHERE agency_id = ? AND is_sample = 1').run(agencyId);
       await db.prepare('DELETE FROM projects WHERE agency_id = ? AND is_sample = 1').run(agencyId);
       await db.prepare('DELETE FROM clients WHERE agency_id = ? AND is_sample = 1').run(agencyId);
+      // Give back the numbers the samples used. Issued invoices are never deleted, so the
+      // highest one left is the last number really in use.
+      await db.prepare(
+        `UPDATE invoice_sequences SET last_seq = COALESCE((
+           SELECT MAX(i.sequence_number) FROM invoices i
+           WHERE i.agency_id = invoice_sequences.agency_id AND i.fy_label = invoice_sequences.fy_label
+         ), 0) WHERE agency_id = ?`
+      ).run(agencyId);
       await logActivity(agencyId, req.user.id, 'system', agencyId, 'sample_cleared', 'Removed all sample records');
     });
     res.json({ ok: true });

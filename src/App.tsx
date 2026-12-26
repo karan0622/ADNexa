@@ -25,7 +25,7 @@ function AppRoutes() {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[var(--bg-canvas)]">
-        <PageLoader label="Starting ADNEXA Studio OS..." />
+        <PageLoader label="Loading..." />
       </div>
     );
   }

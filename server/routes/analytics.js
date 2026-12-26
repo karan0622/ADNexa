@@ -237,7 +237,7 @@ export function registerAnalyticsRoutes(app, requireAuth) {
       .filter((s) => s.count > 0);
 
     // YoY revenue growth vs prior FY
-    let revenueGrowthPct = 0;
+    let revenueGrowthPct = null; // null: the year before had no income to compare with
     if (!isAllTime) {
       const prevYearStart = bounds.startYear - 1;
       const prevFyLabel = `${prevYearStart}-${String((prevYearStart + 1) % 100).padStart(2, '0')}`;
@@ -249,8 +249,6 @@ export function registerAnalyticsRoutes(app, requireAuth) {
       );
       if (prevTotal > 0) {
         revenueGrowthPct = round2(((totalCollected - prevTotal) / prevTotal) * 100);
-      } else if (totalCollected > 0) {
-        revenueGrowthPct = 100;
       }
     }
 

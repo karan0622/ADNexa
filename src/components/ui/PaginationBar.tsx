@@ -13,7 +13,7 @@ export function PaginationBar({
   onPageChange,
   onLimitChange,
 }: PaginationBarProps) {
-  if (!pagination || pagination.total === 0) return null;
+  if (!pagination || pagination.total <= 15) return null;
 
   const start = (pagination.page - 1) * pagination.limit + 1;
   const end = Math.min(pagination.total, pagination.page * pagination.limit);

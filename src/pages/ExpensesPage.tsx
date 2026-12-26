@@ -1,23 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import {
-  Receipt,
-  Plus,
-  Search,
-  Edit3,
-  Trash2,
-  Upload,
-  Repeat,
-  Download,
-  FileSpreadsheet,
-  ExternalLink,
-} from 'lucide-react';
+import { Download, Edit3, Paperclip, Plus, Trash2, Upload } from 'lucide-react';
+import { DataList } from '@/components/ui/DataList';
+import { MoreDetails, SearchInput } from '@/components/ui/Form';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS, formatCurrency, formatDate, todayISO } from '@/lib/format';
-import { exportToCSV, exportToExcel } from '@/lib/export';
+import { exportToExcel } from '@/lib/export';
 import { Modal, ConfirmDialog } from '@/components/ui/Modal';
-import { Badge } from '@/components/ui/Badge';
+
 import { EmptyState, PageLoader } from '@/components/ui/EmptyState';
 import { PaginationBar } from '@/components/ui/PaginationBar';
 import type { Expense, PaginationMeta, Project } from '@/types';
@@ -198,76 +190,57 @@ export function ExpensesPage() {
       Amount: e.amount,
     }));
 
+  const rowActions = (exp: Expense) => (
+    <>
+      {exp.receipt_url && (
+        <a href={exp.receipt_url} target="_blank" rel="noreferrer" aria-label={`Receipt for ${exp.title}`} title="Open receipt" className="icon-btn">
+          <Paperclip className="w-4 h-4" />
+        </a>
+      )}
+      <button type="button" onClick={() => openEdit(exp)} aria-label={`Edit ${exp.title}`} title="Edit" className="icon-btn">
+        <Edit3 className="w-4 h-4" />
+      </button>
+      <button type="button" onClick={() => setDeleteTarget(exp)} aria-label={`Delete ${exp.title}`} title="Delete" className="icon-btn hover:!text-negative">
+        <Trash2 className="w-4 h-4" />
+      </button>
+    </>
+  );
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Expenses</h1>
-          <p className="text-sm text-[var(--text-secondary)] mt-1">
-            Recorded business expenses, categories, recurring software, and receipts.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {expenses.length > 0 && (
-            <>
-              <button
-                type="button"
-                onClick={() => exportToCSV('adnexa-expenses', exportRows())}
-                className="btn-secondary text-xs"
-              >
-                <Download className="w-3.5 h-3.5" /> CSV
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  exportToExcel('adnexa-expenses', [{ name: 'Expenses', rows: exportRows() }])
-                }
-                className="btn-secondary text-xs"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5" /> Excel
-              </button>
-            </>
-          )}
-          <button type="button" onClick={openCreate} className="btn-primary">
-            <Plus className="w-4 h-4" />
-            Add Expense
+      <PageHeader
+        title="Expenses"
+        summary={`${formatCurrency(summary.total_expenses, symbol)} spent in total.${
+          summary.recurring_monthly_estimate > 0
+            ? ` Subscriptions and other repeating costs are about ${formatCurrency(summary.recurring_monthly_estimate, symbol)} a month.`
+            : ''
+        }`}
+      >
+        {expenses.length > 0 && (
+          <button
+            type="button"
+            onClick={() => exportToExcel('adnexa-expenses', [{ name: 'Expenses', rows: exportRows() }])}
+            className="btn-secondary"
+          >
+            <Download className="w-4 h-4" />
+            Excel
           </button>
-        </div>
-      </div>
-
-      {/* Subtle inline summary strip */}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[var(--text-secondary)] pb-1 border-b border-[var(--border-subtle)]">
-        <span>
-          Total Expenses: <strong className="text-[var(--text-primary)] font-mono-num">{formatCurrency(summary.total_expenses, symbol)}</strong>
-        </span>
-        <span>
-          Est. Monthly Recurring: <strong className="text-[var(--text-primary)] font-mono-num">{formatCurrency(summary.recurring_monthly_estimate, symbol)}/mo</strong>
-        </span>
-        {summary.by_category[0] && (
-          <span>
-            Top Category: <strong className="text-[var(--text-primary)]">{summary.by_category[0].name}</strong>
-          </span>
         )}
-      </div>
+        <button type="button" onClick={openCreate} className="btn-primary">
+          <Plus className="w-4 h-4" />
+          Add expense
+        </button>
+      </PageHeader>
 
-      {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by title, vendor, code, or project..."
-            className="input-field !pl-10"
-          />
-        </div>
+        <SearchInput value={search} onChange={setSearch} placeholder="Search expenses" />
         <select
+          aria-label="Category"
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
           className="input-field sm:!w-52"
         >
-          <option value="All">All Categories</option>
+          <option value="All">Any category</option>
           {EXPENSE_CATEGORIES.map((c) => (
             <option key={c} value={c}>
               {c}
@@ -276,135 +249,59 @@ export function ExpensesPage() {
         </select>
       </div>
 
-      {loading ? (
+      {loading && expenses.length === 0 ? (
         <PageLoader label="Loading expenses..." />
       ) : expenses.length === 0 ? (
         <EmptyState
-          icon={<Receipt className="w-6 h-6" />}
-          title="No expenses recorded"
-          description="Log software subscriptions, freelancers, gear rentals, and ad spend to measure real studio profitability."
-          action={
-            <button type="button" onClick={openCreate} className="btn-primary">
-              <Plus className="w-4 h-4" />
-              Add First Expense
-            </button>
+          title={search || categoryFilter !== 'All' ? 'No matching expenses' : 'No expenses yet'}
+          description={
+            search || categoryFilter !== 'All'
+              ? 'Try another search or clear the filter.'
+              : 'Add software, freelancers, travel and ad spend here to see your real profit.'
           }
         />
       ) : (
         <>
-          <div className="md:hidden space-y-3">
-            {expenses.map((exp) => (
-              <div key={exp.id} className="surface-card p-4 space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="text-sm font-medium">{exp.title}</div>
+          <DataList
+            rows={expenses}
+            actions={rowActions}
+            columns={[
+              {
+                header: 'Expense',
+                cell: (exp) => (
+                  <>
+                    <span className="font-medium">{exp.title}</span>
                     <div className="text-xs text-[var(--text-muted)]">
-                      {exp.vendor || exp.expense_code} · {formatDate(exp.expense_date)}
+                      {[exp.vendor, exp.project_name, exp.is_recurring && `Repeats ${exp.recurring_interval?.toLowerCase()}`]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </div>
-                  </div>
-                  <span className="font-mono-num text-sm font-semibold">
-                    {formatCurrency(exp.amount, symbol)}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between pt-2 border-t border-[var(--border-subtle)]">
-                  <Badge label={exp.category} />
-                  <span className="text-xs text-[var(--text-muted)]">{exp.payment_method}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="hidden md:block surface-card overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[var(--border-subtle)] text-[12px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  <th className="py-3.5 px-4">Expense</th>
-                  <th className="py-3.5 px-4">Category</th>
-                  <th className="py-3.5 px-4">Date</th>
-                  <th className="py-3.5 px-4">Vendor & Project</th>
-                  <th className="py-3.5 px-4">Method</th>
-                  <th className="py-3.5 px-4 text-right">Amount</th>
-                  <th className="py-3.5 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-subtle)] text-xs">
-                {expenses.map((exp) => (
-                  <tr key={exp.id} className="row-hover transition-colors">
-                    <td className="py-3.5 px-4">
-                      <div className="font-medium flex items-center gap-2">
-                        <span>{exp.title}</span>
-                        {exp.is_recurring && (
-                          <span className="inline-flex items-center gap-1 text-[12px] px-1.5 py-0.5 rounded bg-[var(--bg-surface-2)] text-[var(--text-secondary)] border border-[var(--border-subtle)]">
-                            <Repeat className="w-2.5 h-2.5" /> {exp.recurring_interval}
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[12px] text-[var(--text-muted)] font-mono-num">
-                        {exp.expense_code}
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <Badge label={exp.category} />
-                    </td>
-                    <td className="py-3.5 px-4 text-[var(--text-secondary)]">
-                      {formatDate(exp.expense_date)}
-                    </td>
-                    <td className="py-3.5 px-4 text-[var(--text-secondary)]">
-                      <div>{exp.vendor || '—'}</div>
-                      {exp.project_name && (
-                        <div className="text-[12px] text-accent-text">{exp.project_name}</div>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4 text-[var(--text-secondary)]">
-                      {exp.payment_method}
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-mono-num font-bold text-negative">
-                      -{formatCurrency(exp.amount, symbol)}
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="inline-flex items-center gap-1">
-                        {exp.receipt_url && (
-                          <a
-                            href={exp.receipt_url}
-                            target="_blank"
-                            rel="noreferrer"
-                            title="View Receipt"
-                            className="p-1.5 rounded-lg hover:bg-[var(--hover-row)] text-accent-text"
-                          >
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          </a>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => openEdit(exp)}
-                          className="p-1.5 rounded-lg hover:bg-[var(--hover-row)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteTarget(exp)}
-                          className="p-1.5 rounded-lg hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-negative cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-        <PaginationBar
-          pagination={pagination}
-          onPageChange={setPage}
-          onLimitChange={(next) => {
-            setLimit(next);
-            setPage(1);
-          }}
-        />
+                  </>
+                ),
+              },
+              {
+                header: 'Amount',
+                right: true,
+                phone: true,
+                cell: (exp) => <span className="font-semibold font-mono-num">{formatCurrency(exp.amount, symbol)}</span>,
+              },
+              {
+                header: 'Date',
+                phone: true,
+                cell: (exp) => <span className="text-[var(--text-secondary)]">{formatDate(exp.expense_date)}</span>,
+              },
+              { header: 'Category', cell: (exp) => exp.category },
+              { header: 'Paid by', cell: (exp) => <span className="text-[var(--text-secondary)]">{exp.payment_method}</span> },
+            ]}
+          />
+          <PaginationBar
+            pagination={pagination}
+            onPageChange={setPage}
+            onLimitChange={(next) => {
+              setLimit(next);
+              setPage(1);
+            }}
+          />
         </>
       )}
 
@@ -412,15 +309,15 @@ export function ExpensesPage() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editing ? `Edit Expense (${editing.expense_code})` : 'Add Business Expense'}
+        title={editing ? 'Edit expense' : 'Add expense'}
         maxWidth="max-w-xl"
       >
         <form onSubmit={handleSave} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Expense Title *
-              </label>
+<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label className="block sm:col-span-2">
+              <span className="field-label">
+                What was it for? *
+              </span>
               <input
                 required
                 value={form.title}
@@ -428,12 +325,37 @@ export function ExpensesPage() {
                 placeholder="e.g. Cinema 4D & Redshift License"
                 className="input-field"
               />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+            </label>
+            <label className="block">
+              <span className="field-label">
+                Amount ({symbol}) *
+              </span>
+              <input
+                type="number"
+                required
+                min="0.01"
+                step="0.01"
+                value={form.amount}
+                onChange={(e) => setForm({ ...form, amount: e.target.value })}
+                className="input-field font-mono-num"
+              />
+            </label>
+            <label className="block">
+              <span className="field-label">
+                Date *
+              </span>
+              <input
+                type="date"
+                required
+                value={form.expense_date}
+                onChange={(e) => setForm({ ...form, expense_date: e.target.value })}
+                className="input-field"
+              />
+            </label>
+            <label className="block">
+              <span className="field-label">
                 Category
-              </label>
+              </span>
               <select
                 value={form.category}
                 onChange={(e) => setForm({ ...form, category: e.target.value })}
@@ -445,93 +367,19 @@ export function ExpensesPage() {
                   </option>
                 ))}
               </select>
-            </div>
+            </label>
+</div>
 
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Amount ({symbol}) *
-              </label>
-              <input
-                type="number"
-                required
-                min="0.01"
-                step="0.01"
-                value={form.amount}
-                onChange={(e) => setForm({ ...form, amount: e.target.value })}
-                className="input-field font-mono-num"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Date *
-              </label>
-              <input
-                type="date"
-                required
-                value={form.expense_date}
-                onChange={(e) => setForm({ ...form, expense_date: e.target.value })}
-                className="input-field"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Payment Method
-              </label>
-              <select
-                value={form.payment_method}
-                onChange={(e) => setForm({ ...form, payment_method: e.target.value })}
-                className="input-field"
-              >
-                {PAYMENT_METHODS.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Vendor
-              </label>
-              <input
-                value={form.vendor}
-                onChange={(e) => setForm({ ...form, vendor: e.target.value })}
-                placeholder="e.g. Adobe / Freelancer Name"
-                className="input-field"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Related Project (Optional)
-              </label>
-              <select
-                value={form.project_id}
-                onChange={(e) => setForm({ ...form, project_id: e.target.value })}
-                className="input-field"
-              >
-                <option value="">General Studio Expense</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.project_code} — {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-4 p-3 rounded-xl bg-[var(--bg-surface-2)]">
-            <label className="inline-flex items-center gap-2 text-xs cursor-pointer">
+<MoreDetails defaultOpen={Boolean(editing)}>
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
               <input
                 type="checkbox"
                 checked={form.is_recurring}
                 onChange={(e) => setForm({ ...form, is_recurring: e.target.checked })}
                 className="accent-accent"
               />
-              <span>Recurring Expense</span>
+              <span>This repeats</span>
             </label>
             {form.is_recurring && (
               <select
@@ -546,14 +394,59 @@ export function ExpensesPage() {
             )}
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-              Receipt Attachment
+<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label className="block">
+              <span className="field-label">
+                Paid by
+              </span>
+              <select
+                value={form.payment_method}
+                onChange={(e) => setForm({ ...form, payment_method: e.target.value })}
+                className="input-field"
+              >
+                {PAYMENT_METHODS.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
             </label>
+            <label className="block">
+              <span className="field-label">
+                Paid to
+              </span>
+              <input
+                value={form.vendor}
+                onChange={(e) => setForm({ ...form, vendor: e.target.value })}
+                placeholder="e.g. Adobe / Freelancer Name"
+                className="input-field"
+              />
+            </label>
+            <label className="block">
+              <span className="field-label">
+                Project
+              </span>
+              <select
+                value={form.project_id}
+                onChange={(e) => setForm({ ...form, project_id: e.target.value })}
+                className="input-field"
+              >
+                <option value="">Not for a specific project</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.project_code} — {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          <div className="sm:col-span-2">
+            <div className="field-label">
+              Receipt
+            </div>
             <div className="flex items-center gap-3">
               <label className="btn-secondary text-xs cursor-pointer">
                 <Upload className="w-3.5 h-3.5" />
-                {uploading ? 'Uploading...' : 'Upload Receipt'}
+                {uploading ? 'Uploading...' : 'Attach photo or PDF'}
                 <input
                   type="file"
                   accept="image/*,.pdf"
@@ -576,25 +469,26 @@ export function ExpensesPage() {
               )}
             </div>
           </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-              Description
-            </label>
+          <label className="block sm:col-span-2">
+            <span className="field-label">
+              Notes
+            </span>
             <textarea
               rows={2}
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
               className="input-field"
             />
-          </div>
+          </label>
+</div>
+</MoreDetails>
 
           <div className="flex justify-end gap-2.5 pt-2">
             <button type="button" onClick={() => setModalOpen(false)} className="btn-secondary">
               Cancel
             </button>
             <button type="submit" disabled={saving} className="btn-primary">
-              {saving ? 'Saving...' : editing ? 'Save Changes' : 'Add Expense'}
+              {saving ? 'Saving...' : editing ? 'Save' : 'Add expense'}
             </button>
           </div>
         </form>
@@ -605,8 +499,8 @@ export function ExpensesPage() {
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
         loading={deleting}
-        title="Delete Expense"
-        message={`Delete expense "${deleteTarget?.title}" (${formatCurrency(deleteTarget?.amount, symbol)})?`}
+        title="Delete this expense?"
+        message={`"${deleteTarget?.title}" (${formatCurrency(deleteTarget?.amount, symbol)}) will be deleted.`}
       />
     </div>
   );

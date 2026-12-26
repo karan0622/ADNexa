@@ -1,30 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import {
-  FolderKanban,
-  Plus,
-  Search,
-  LayoutGrid,
-  Table2,
-  Edit3,
-  Trash2,
-  ExternalLink,
-  Calendar,
-  Link2,
-  X,
-} from 'lucide-react';
+import { Edit3, LayoutGrid, Link2, Plus, Table2, Trash2, X } from 'lucide-react';
+import { DataList } from '@/components/ui/DataList';
+import { MoreDetails, SearchInput } from '@/components/ui/Form';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
-import {
-  PROJECT_CATEGORIES,
-  PROJECT_PRIORITIES,
-  PROJECT_STATUSES,
-  formatCurrency,
-  formatDate,
-  todayISO,
-} from '@/lib/format';
+import { PROJECT_CATEGORIES, PROJECT_PRIORITIES, PROJECT_STATUSES, formatCurrency, formatDate, todayISO } from '@/lib/format';
 import { Modal, ConfirmDialog } from '@/components/ui/Modal';
-import { Badge } from '@/components/ui/Badge';
+
 import { EmptyState, PageLoader } from '@/components/ui/EmptyState';
 import { PaginationBar } from '@/components/ui/PaginationBar';
 import type { Client, PaginationMeta, Project, ProjectAttachment, ProjectPriority, ProjectStatus } from '@/types';
@@ -132,6 +116,14 @@ export function ProjectsPage() {
       setModalOpen(true);
       setSearchParams({}, { replace: true });
     }
+    const editId = searchParams.get('action') === 'edit' && searchParams.get('id');
+    if (editId) {
+      setSearchParams({}, { replace: true });
+      api
+        .get<{ project: Project }>(`/api/projects/${editId}`)
+        .then((r) => openEdit(r.project))
+        .catch((err: any) => toast(err.message || 'Could not open it for editing', 'error'));
+    }
   }, [searchParams, setSearchParams]);
 
   const openCreate = () => {
@@ -225,335 +217,181 @@ export function ProjectsPage() {
   const totalReceived = summaryTotals.total_received;
   const totalProjectsCount = summaryTotals.total_projects || projects.length;
 
+  const rowActions = (p: Project) => (
+    <>
+      <button type="button" onClick={() => openEdit(p)} aria-label={`Edit ${p.name}`} title="Edit" className="icon-btn">
+        <Edit3 className="w-4 h-4" />
+      </button>
+      <button type="button" onClick={() => setDeleteTarget(p)} aria-label={`Delete ${p.name}`} title="Delete" className="icon-btn hover:!text-negative">
+        <Trash2 className="w-4 h-4" />
+      </button>
+    </>
+  );
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Projects</h1>
-          <p className="text-sm text-[var(--text-secondary)] mt-1">
-            Track deliverables, progress, deadlines, and earnings across studio productions.
-          </p>
-        </div>
+      <PageHeader
+        title="Projects"
+        summary={`${totalProjectsCount} worth ${formatCurrency(totalBudget, symbol)}. ${formatCurrency(totalReceived, symbol)} received so far.`}
+      >
+        <button type="button" onClick={openCreate} className="btn-primary">
+          <Plus className="w-4 h-4" />
+          Add project
+        </button>
+      </PageHeader>
 
-        <div className="flex items-center gap-2">
-          <div className="inline-flex p-0.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
-            <button
-              type="button"
-              onClick={() => setViewMode('table')}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${
-                viewMode === 'table'
-                  ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <Table2 className="w-3.5 h-3.5" />
-              List
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('pipeline')}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${
-                viewMode === 'pipeline'
-                  ? 'bg-[var(--bg-surface-2)] text-[var(--text-primary)]'
-                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              Pipeline
-            </button>
-          </div>
-
-          <button type="button" onClick={openCreate} className="btn-primary">
-            <Plus className="w-4 h-4" />
-            Create Project
+      <div className="flex flex-col md:flex-row gap-3">
+        <SearchInput value={search} onChange={setSearch} placeholder="Search projects" />
+        <div className="flex gap-3">
+          <select
+            aria-label="Status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="input-field md:!w-40"
+          >
+            <option value="All">Any status</option>
+            {PROJECT_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Category"
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="input-field md:!w-44"
+          >
+            <option value="All">Any category</option>
+            {PROJECT_CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            aria-pressed={viewMode === 'pipeline'}
+            onClick={() => setViewMode(viewMode === 'table' ? 'pipeline' : 'table')}
+            className="btn-secondary shrink-0 !hidden md:!inline-flex"
+          >
+            {viewMode === 'table' ? <LayoutGrid className="w-4 h-4" /> : <Table2 className="w-4 h-4" />}
+            {viewMode === 'table' ? 'Board view' : 'List view'}
           </button>
         </div>
       </div>
 
-      {/* Subtle inline summary strip */}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[var(--text-secondary)] pb-1 border-b border-[var(--border-subtle)]">
-        <span>
-          Total: <strong className="text-[var(--text-primary)] font-mono-num">{totalProjectsCount}</strong>
-        </span>
-        <span>
-          Contract Value: <strong className="text-[var(--text-primary)] font-mono-num">{formatCurrency(totalBudget, symbol)}</strong>
-        </span>
-        <span>
-          Collected: <strong className="text-positive font-mono-num">{formatCurrency(totalReceived, symbol)}</strong>
-        </span>
-        <span>
-          Remaining: <strong className="text-[var(--text-primary)] font-mono-num">{formatCurrency(Math.max(0, totalBudget - totalReceived), symbol)}</strong>
-        </span>
-      </div>
-
-      {/* Filters */}
-      <div className="flex flex-col md:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search projects by name, code, client or category..."
-            className="input-field !pl-10"
-          />
-        </div>
-        <select
-          value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value)}
-          className="input-field md:!w-52"
-        >
-          <option value="All">All Categories</option>
-          {PROJECT_CATEGORIES.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="input-field md:!w-44"
-        >
-          <option value="All">All Statuses</option>
-          {PROJECT_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {loading ? (
+      {loading && projects.length === 0 ? (
         <PageLoader label="Loading projects..." />
       ) : projects.length === 0 ? (
-        <EmptyState
-          icon={<FolderKanban className="w-6 h-6" />}
-          title="No projects yet"
-          description="Create your first creative production project, link it to a client, and track budgets, milestones, and invoices."
-          action={
-            <button type="button" onClick={openCreate} className="btn-primary">
-              <Plus className="w-4 h-4" />
-              Create First Project
-            </button>
-          }
-        />
+        search || statusFilter !== 'All' || categoryFilter !== 'All' ? (
+          <EmptyState title="No matching projects" description="Try another name or clear the filters." />
+        ) : (
+          <EmptyState
+            title="No projects yet"
+            description="Add a project to keep track of its deadline, budget and payments."
+            action={
+              <button type="button" onClick={openCreate} className="btn-primary">
+                <Plus className="w-4 h-4" />
+                Add project
+              </button>
+            }
+          />
+        )
       ) : viewMode === 'pipeline' ? (
-        /* Visual Project Pipeline Board */
         <div className="overflow-x-auto pb-4">
-          <div className="grid grid-flow-col auto-cols-[290px] gap-4">
-            {PIPELINE_COLUMNS.map((colStatus) => {
-              const colProjects = projects.filter((p) => p.status === colStatus);
-              const colValue = colProjects.reduce((s, p) => s + Number(p.budget || 0), 0);
+          <div className="grid grid-flow-col auto-cols-[250px] gap-4">
+            {PROJECT_STATUSES.map((status) => {
+              const inStatus = projects.filter((p) => p.status === status);
+              if (inStatus.length === 0 && !PIPELINE_COLUMNS.includes(status)) return null;
               return (
-                <div
-                  key={colStatus}
-                  className="surface-card p-3.5 flex flex-col max-h-[72vh]"
-                >
-                  <div className="flex items-center justify-between pb-3 mb-3 border-b border-[var(--border-subtle)]">
-                    <div className="flex items-center gap-2">
-                      <Badge label={colStatus} />
-                      <span className="text-xs font-mono-num text-[var(--text-muted)]">
-                        {colProjects.length}
-                      </span>
-                    </div>
-                    <span className="text-[12px] font-mono-num text-[var(--text-secondary)]">
-                      {formatCurrency(colValue, symbol)}
-                    </span>
-                  </div>
-
-                  <div className="space-y-3 overflow-y-auto flex-1 pr-0.5">
-                    {colProjects.length === 0 ? (
-                      <div className="py-8 text-center text-[12px] text-[var(--text-muted)] border border-dashed border-[var(--border-subtle)] rounded-xl">
-                        No projects in {colStatus}
-                      </div>
-                    ) : (
-                      colProjects.map((p) => (
-                        <div
-                          key={p.id}
-                          className="p-3.5 rounded-xl bg-[var(--bg-surface-2)] border border-[var(--border-subtle)] hover:border-accent/35 transition-all space-y-2.5"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <Link
-                              to={`/projects/${p.id}`}
-                              className="text-xs font-semibold hover:text-accent-text transition-colors leading-snug"
-                            >
-                              {p.name}
-                            </Link>
-                            <Badge label={p.priority} className="!text-[12px] !px-1.5 !py-0" />
-                          </div>
-
-                          <div className="text-[12px] text-[var(--text-muted)]">
-                            {p.client_company || p.client_name} • {p.category}
-                          </div>
-
-                          <div>
-                            <div className="flex justify-between text-[12px] text-[var(--text-muted)] mb-1">
-                              <span>Progress</span>
-                              <span className="font-mono-num">{p.progress}%</span>
-                            </div>
-                            <div className="h-1.5 rounded-full bg-black/25 overflow-hidden">
-                              <div
-                                className="h-full rounded-full adnexa-gradient"
-                                style={{ width: `${p.progress}%` }}
-                              />
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between text-[12px] pt-1">
-                            <div>
-                              <div className="text-[var(--text-muted)] text-[12px]">Budget</div>
-                              <div className="font-mono-num font-semibold">
-                                {formatCurrency(p.budget, symbol)}
-                              </div>
-                            </div>
-                            <div className="text-right">
-                              <div className="text-[var(--text-muted)] text-[12px]">Received</div>
-                              <div className="font-mono-num font-semibold text-positive">
-                                {formatCurrency(p.amount_received, symbol)}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between pt-2 border-t border-[var(--border-subtle)] gap-2">
-                            <span className="inline-flex items-center gap-1 text-[12px] text-[var(--text-muted)]">
-                              <Calendar className="w-3 h-3" />
-                              {p.deadline ? formatDate(p.deadline) : 'No deadline'}
-                            </span>
-                            <select
-                              value={p.status}
-                              onChange={(e) => quickStatusChange(p, e.target.value as ProjectStatus)}
-                              className="text-[12px] rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-1.5 py-0.5 outline-none cursor-pointer"
-                            >
-                              {PROJECT_STATUSES.map((st) => (
-                                <option key={st} value={st}>
-                                  {st}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
+                <section key={status}>
+                  <h2 className="!text-sm mb-3">
+                    {status} <span className="font-normal text-[var(--text-muted)]">{inStatus.length}</span>
+                  </h2>
+                  <div className="space-y-3">
+                    {inStatus.map((p) => (
+                      <div key={p.id} className="surface-card p-4 text-sm space-y-2.5">
+                        <div>
+                          <Link to={`/projects/${p.id}`} className="font-medium hover:underline">
+                            {p.name}
+                          </Link>
+                          <div className="text-xs text-[var(--text-muted)] mt-0.5">{p.client_company || p.client_name}</div>
                         </div>
-                      ))
-                    )}
+                        <div className="flex justify-between gap-2 text-xs">
+                          <span className={p.deadline && p.deadline < todayISO() && !['Completed', 'Cancelled'].includes(p.status) ? 'text-negative font-medium' : 'text-[var(--text-secondary)]'}>
+                    {p.deadline ? formatDate(p.deadline) : 'No deadline'}
+                  </span>
+                          <span className="font-mono-num">{formatCurrency(p.budget, symbol)}</span>
+                        </div>
+                        <select
+                    aria-label={`Status of ${p.name}`}
+                    value={p.status}
+                    onChange={(e) => quickStatusChange(p, e.target.value as ProjectStatus)}
+                    className="input-field  !py-1.5 !px-2 !text-sm"
+                  >
+                    {PROJECT_STATUSES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                      </div>
+                    ))}
                   </div>
-                </div>
+                </section>
               );
             })}
           </div>
         </div>
       ) : (
-        /* Desktop Table + Mobile Readable Cards */
         <>
-          <div className="md:hidden space-y-3">
-            {projects.map((p) => (
-              <div key={p.id} className="surface-card p-4 space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <Link to={`/projects/${p.id}`} className="font-medium text-sm hover:text-accent-text">
-                    {p.name}
-                  </Link>
-                  <Badge label={p.status} />
-                </div>
-                <div className="text-xs text-[var(--text-muted)]">
-                  {p.client_company || p.client_name} · {p.category}
-                </div>
-                <div className="flex items-center gap-3">
-                  <div className="flex-1 h-1.5 rounded-full bg-[var(--bg-surface-2)] overflow-hidden">
-                    <div
-                      className="h-full rounded-full"
-                      style={{ width: `${p.progress}%`, backgroundColor: 'var(--accent)' }}
-                    />
-                  </div>
-                  <span className="text-[12px] font-mono-num text-[var(--text-muted)]">{p.progress}%</span>
-                </div>
-                <div className="flex items-center justify-between text-xs pt-2 border-t border-[var(--border-subtle)]">
-                  <span className="text-[var(--text-muted)]">Due {formatDate(p.deadline)}</span>
-                  <span className="font-mono-num font-medium">{formatCurrency(p.budget, symbol)}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="hidden md:block surface-card overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-[var(--border-subtle)] text-[12px] font-medium text-[var(--text-muted)]">
-                    <th className="py-3 px-4">Project</th>
-                    <th className="py-3 px-4">Client</th>
-                    <th className="py-3 px-4">Progress</th>
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4 text-right">Budget</th>
-                    <th className="py-3 px-4 text-right">Received</th>
-                    <th className="py-3 px-4">Deadline</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border-subtle)] text-xs">
-                  {projects.map((p) => (
-                    <tr key={p.id} className="row-hover transition-colors">
-                      <td className="py-3.5 px-4">
-                        <Link to={`/projects/${p.id}`} className="font-medium hover:underline">
-                          {p.name}
-                        </Link>
-                        <div className="text-[12px] text-[var(--text-muted)] mt-0.5">
-                          {p.project_code} · {p.category}
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4 text-[var(--text-secondary)]">
-                        {p.client_company || p.client_name}
-                      </td>
-                      <td className="py-3.5 px-4 w-32">
-                        <div className="flex items-center gap-2">
-                          <div className="flex-1 h-1.5 rounded-full bg-[var(--bg-surface-2)] overflow-hidden">
-                            <div
-                              className="h-full rounded-full"
-                              style={{ width: `${p.progress}%`, backgroundColor: 'var(--accent)' }}
-                            />
-                          </div>
-                          <span className="text-[12px] font-mono-num text-[var(--text-muted)]">{p.progress}%</span>
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <Badge label={p.status} />
-                      </td>
-                      <td className="py-3.5 px-4 text-right font-mono-num">
-                        {formatCurrency(p.budget, symbol)}
-                      </td>
-                      <td className="py-3.5 px-4 text-right font-mono-num text-positive font-medium">
-                        {formatCurrency(p.amount_received, symbol)}
-                      </td>
-                      <td className="py-3.5 px-4 text-[var(--text-secondary)]">
-                        {formatDate(p.deadline)}
-                      </td>
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="inline-flex items-center gap-1">
-                          <Link
-                            to={`/projects/${p.id}`}
-                            className="p-1.5 rounded-lg hover:bg-[var(--hover-row)] text-[var(--text-secondary)] hover:text-accent-text"
-                          >
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          </Link>
-                          <button
-                            type="button"
-                            onClick={() => openEdit(p)}
-                            className="p-1.5 rounded-lg hover:bg-[var(--hover-row)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget(p)}
-                            className="p-1.5 rounded-lg hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-negative cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <DataList
+            rows={projects}
+            actions={rowActions}
+            columns={[
+              {
+                header: 'Project',
+                cell: (p) => (
+                  <>
+                    <Link to={`/projects/${p.id}`} className="font-medium hover:underline">
+                      {p.name}
+                    </Link>
+                    <div className="text-xs text-[var(--text-muted)]">{p.client_company || p.client_name}</div>
+                  </>
+                ),
+              },
+              {
+                header: 'Status',
+                phone: true,
+                cell: (p) => (
+                  <select
+                    aria-label={`Status of ${p.name}`}
+                    value={p.status}
+                    onChange={(e) => quickStatusChange(p, e.target.value as ProjectStatus)}
+                    className="input-field !w-auto !py-1.5 !px-2 !text-sm"
+                  >
+                    {PROJECT_STATUSES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                ),
+              },
+              {
+                header: 'Deadline',
+                phone: true,
+                cell: (p) => (
+                  <span className={p.deadline && p.deadline < todayISO() && !['Completed', 'Cancelled'].includes(p.status) ? 'text-negative font-medium' : 'text-[var(--text-secondary)]'}>
+                    {p.deadline ? formatDate(p.deadline) : 'No deadline'}
+                  </span>
+                ),
+              },
+              { header: 'Budget', right: true, cell: (p) => formatCurrency(p.budget, symbol) },
+              { header: 'Received', right: true, cell: (p) => formatCurrency(p.amount_received, symbol) },
+            ]}
+          />
           <PaginationBar
             pagination={pagination}
             onPageChange={setPage}
@@ -569,26 +407,25 @@ export function ProjectsPage() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editing ? `Edit Project (${editing.project_code})` : 'Create New Project'}
-        subtitle="Amount received is automatically computed from verified invoice payments."
+        title={editing ? 'Edit project' : 'Add project'}
         maxWidth="max-w-2xl"
       >
         {clients.length === 0 ? (
           <div className="py-6 text-center space-y-3">
-            <p className="text-xs text-[var(--text-secondary)]">
-              Add at least one client first before creating a project.
+            <p className="text-sm text-[var(--text-secondary)]">
+              A project belongs to a client, so add the client first.
             </p>
             <Link to="/clients?action=new" className="btn-primary text-xs">
-              Add Client
+              Add client
             </Link>
           </div>
         ) : (
           <form onSubmit={handleSave} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                  Project Name *
-                </label>
+<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <label className="block sm:col-span-2">
+                <span className="field-label">
+                  Project name *
+                </span>
                 <input
                   required
                   value={form.name}
@@ -596,12 +433,11 @@ export function ProjectsPage() {
                   placeholder="e.g. Diwali 3D Product Launch Film"
                   className="input-field"
                 />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+              </label>
+              <label className="block">
+                <span className="field-label">
                   Client *
-                </label>
+                </span>
                 <select
                   required
                   value={form.client_id}
@@ -615,29 +451,11 @@ export function ProjectsPage() {
                     </option>
                   ))}
                 </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                  Category
-                </label>
-                <select
-                  value={form.category}
-                  onChange={(e) => setForm({ ...form, category: e.target.value })}
-                  className="input-field"
-                >
-                  {PROJECT_CATEGORIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                  Project Budget ({symbol})
-                </label>
+              </label>
+              <label className="block">
+                <span className="field-label">
+                  Budget ({symbol})
+                </span>
                 <input
                   type="number"
                   min="0"
@@ -648,12 +466,22 @@ export function ProjectsPage() {
                   placeholder="150000"
                   className="input-field font-mono-num"
                 />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+              </label>
+              <label className="block">
+                <span className="field-label">
+                  Deadline
+                </span>
+                <input
+                  type="date"
+                  value={form.deadline}
+                  onChange={(e) => setForm({ ...form, deadline: e.target.value })}
+                  className="input-field"
+                />
+              </label>
+              <label className="block">
+                <span className="field-label">
                   Status
-                </label>
+                </span>
                 <select
                   value={form.status}
                   onChange={(e) => setForm({ ...form, status: e.target.value as ProjectStatus })}
@@ -665,12 +493,31 @@ export function ProjectsPage() {
                     </option>
                   ))}
                 </select>
-              </div>
+              </label>
+</div>
 
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+<MoreDetails defaultOpen={Boolean(editing)}>
+<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <label className="block">
+                <span className="field-label">
+                  Category
+                </span>
+                <select
+                  value={form.category}
+                  onChange={(e) => setForm({ ...form, category: e.target.value })}
+                  className="input-field"
+                >
+                  {PROJECT_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="field-label">
                   Priority
-                </label>
+                </span>
                 <select
                   value={form.priority}
                   onChange={(e) => setForm({ ...form, priority: e.target.value as ProjectPriority })}
@@ -682,36 +529,33 @@ export function ProjectsPage() {
                     </option>
                   ))}
                 </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                  Start Date
-                </label>
+              </label>
+              <label className="block">
+                <span className="field-label">
+                  Start date
+                </span>
                 <input
                   type="date"
                   value={form.start_date}
                   onChange={(e) => setForm({ ...form, start_date: e.target.value })}
                   className="input-field"
                 />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                  Deadline
-                </label>
+              </label>
+              <label className="block">
+                <span className="field-label">
+                  Finished on
+                </span>
                 <input
                   type="date"
-                  value={form.deadline}
-                  onChange={(e) => setForm({ ...form, deadline: e.target.value })}
+                  value={form.completion_date}
+                  onChange={(e) => setForm({ ...form, completion_date: e.target.value })}
                   className="input-field"
                 />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+              </label>
+              <label className="block">
+                <span className="field-label">
                   Progress ({form.progress}%)
-                </label>
+                </span>
                 <input
                   type="range"
                   min="0"
@@ -720,25 +564,11 @@ export function ProjectsPage() {
                   onChange={(e) => setForm({ ...form, progress: e.target.value })}
                   className="w-full accent-accent mt-2"
                 />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                  Completion Date
-                </label>
-                <input
-                  type="date"
-                  value={form.completion_date}
-                  onChange={(e) => setForm({ ...form, completion_date: e.target.value })}
-                  className="input-field"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Project Description & Scope
               </label>
+            <label className="block sm:col-span-2">
+              <span className="field-label">
+                Brief
+              </span>
               <textarea
                 rows={2}
                 value={form.description}
@@ -746,12 +576,11 @@ export function ProjectsPage() {
                 placeholder="Deliverables, aspect ratios, creative brief..."
                 className="input-field"
               />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Project Links / Attachments (Figma, Frame.io, Drive)
-              </label>
+            </label>
+            <div className="sm:col-span-2">
+              <div className="field-label">
+                Links (Drive, Figma, Frame.io)
+              </div>
               <div className="flex gap-2">
                 <input
                   value={newAttName}
@@ -785,7 +614,7 @@ export function ProjectsPage() {
                             attachments: prev.attachments.filter((_, i) => i !== idx),
                           }))
                         }
-                        className="hover:text-white cursor-pointer"
+                        className="cursor-pointer" aria-label="Remove link"
                       >
                         <X className="w-3 h-3" />
                       </button>
@@ -794,25 +623,26 @@ export function ProjectsPage() {
                 </div>
               )}
             </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Internal Notes
-              </label>
+            <label className="block sm:col-span-2">
+              <span className="field-label">
+                Private notes
+              </span>
               <textarea
                 rows={2}
                 value={form.notes}
                 onChange={(e) => setForm({ ...form, notes: e.target.value })}
                 className="input-field"
               />
-            </div>
+            </label>
+</div>
+</MoreDetails>
 
             <div className="flex justify-end gap-2.5 pt-2">
               <button type="button" onClick={() => setModalOpen(false)} className="btn-secondary">
                 Cancel
               </button>
               <button type="submit" disabled={saving} className="btn-primary">
-                {saving ? 'Saving...' : editing ? 'Save Changes' : 'Create Project'}
+                {saving ? 'Saving...' : editing ? 'Save' : 'Add project'}
               </button>
             </div>
           </form>
@@ -824,8 +654,8 @@ export function ProjectsPage() {
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
         loading={deleting}
-        title="Delete Project"
-        message={`Are you sure you want to delete "${deleteTarget?.name}"? Projects with linked invoices cannot be deleted until invoices are unlinked.`}
+        title="Delete this project?"
+        message={`"${deleteTarget?.name}" will be deleted. A project with invoices cannot be deleted.`}
       />
     </div>
   );

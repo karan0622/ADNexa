@@ -17,7 +17,7 @@ export function AuthPage() {
     setSubmitting(true);
     try {
       await login(username, password);
-      toast('Signed in to ADNEXA Studio OS', 'success');
+      toast('Signed in', 'success');
     } catch (err: any) {
       setError(
         err.status === 404 || err.status === undefined
@@ -30,36 +30,14 @@ export function AuthPage() {
   };
 
   return (
-    <div className="min-h-dvh grid lg:grid-cols-[1.15fr_1fr] bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      <section className="relative overflow-hidden bg-accent text-accent-ink min-h-[34vh] lg:min-h-dvh flex flex-col justify-end gap-10 p-6 sm:p-10 lg:p-14">
-        <div aria-hidden="true" className="relative flex-1 hidden lg:block">
-          <div className="ad-frame" style={{ left: 0, top: 0, width: '100%', maxHeight: '100%', aspectRatio: '16 / 9' }}>
-            <span>16:9</span>
-          </div>
-          <div className="ad-frame" style={{ right: '7%', top: '9%', height: '91%', aspectRatio: '9 / 16' }}>
-            <span>9:16</span>
-          </div>
-          <div className="ad-frame" style={{ left: '7%', top: '20%', height: '58%', aspectRatio: '1 / 1' }}>
-            <span>1:1</span>
-          </div>
+    <main className="min-h-dvh flex items-center justify-center p-5 bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <div className="w-full max-w-[400px]">
+        <div className="flex items-center gap-3 mb-6">
+          <BrandMark className="w-10 h-10" />
+          <span className="text-lg font-semibold">ADNEXA®</span>
         </div>
-        <p className="display relative text-[clamp(2.25rem,5.6vw,5.25rem)] max-w-[11ch] !leading-[0.98]">
-          Turning ideas into impactful ads.
-        </p>
-      </section>
-
-      <main className="flex items-center justify-center p-6 sm:p-10">
-        <div className="w-full max-w-[380px]">
-          <div className="flex items-center gap-3 mb-10">
-            <BrandMark className="w-10 h-10" />
-            <div className="leading-tight">
-              <div className="display text-lg">ADNEXA®</div>
-              <div className="text-sm text-[var(--text-muted)]">Studio OS</div>
-            </div>
-          </div>
-
-          <h1 className="display text-3xl">Sign in</h1>
-          <p className="text-sm text-[var(--text-secondary)] mt-2 mb-7">Use your studio account.</p>
+        <div className="surface-card p-6 sm:p-8">
+          <h1 className="text-xl font-semibold mb-6">Sign in</h1>
 
           {error && (
             <div role="alert" className="mb-5 px-3.5 py-3 rounded-lg border border-negative/40 bg-negative/10 text-sm text-negative">
@@ -114,7 +92,7 @@ export function AuthPage() {
             </button>
           </form>
         </div>
-      </main>
-    </div>
+      </div>
+    </main>
   );
 }

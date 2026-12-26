@@ -1,22 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import {
-  Users,
-  Plus,
-  Search,
-  Building2,
-  Mail,
-  Phone,
-  Edit3,
-  Trash2,
-  ExternalLink,
-  Instagram,
-} from 'lucide-react';
+import { Building2, Edit3, Instagram, Plus, Trash2 } from 'lucide-react';
+import { DataList } from '@/components/ui/DataList';
+import { MoreDetails, SearchInput } from '@/components/ui/Form';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { CLIENT_TYPES, INDIAN_STATES, formatCurrency } from '@/lib/format';
 import { Modal, ConfirmDialog } from '@/components/ui/Modal';
-import { Badge } from '@/components/ui/Badge';
+
 import { EmptyState, PageLoader } from '@/components/ui/EmptyState';
 import { PaginationBar } from '@/components/ui/PaginationBar';
 import type { Client, PaginationMeta } from '@/types';
@@ -92,6 +84,14 @@ export function ClientsPage() {
       openCreate();
       setSearchParams({}, { replace: true });
     }
+    const editId = searchParams.get('action') === 'edit' && searchParams.get('id');
+    if (editId) {
+      setSearchParams({}, { replace: true });
+      api
+        .get<{ client: Client }>(`/api/clients/${editId}`)
+        .then((r) => openEdit(r.client))
+        .catch((err: any) => toast(err.message || 'Could not open it for editing', 'error'));
+    }
   }, [searchParams, setSearchParams]);
 
   const openCreate = () => {
@@ -156,55 +156,45 @@ export function ClientsPage() {
     }
   };
 
-  const totalLTV = summaryTotals.total_ltv;
   const totalOutstanding = summaryTotals.total_outstanding;
   const totalClientCount = summaryTotals.total_clients || clients.length;
 
+  const rowActions = (c: Client) => (
+    <>
+      <button type="button" onClick={() => openEdit(c)} aria-label={`Edit ${c.company_name || c.full_name}`} title="Edit" className="icon-btn">
+        <Edit3 className="w-4 h-4" />
+      </button>
+      <button type="button" onClick={() => setDeleteTarget(c)} aria-label={`Delete ${c.company_name || c.full_name}`} title="Delete" className="icon-btn hover:!text-negative">
+        <Trash2 className="w-4 h-4" />
+      </button>
+    </>
+  );
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Clients</h1>
-          <p className="text-sm text-[var(--text-secondary)] mt-1">
-            Client directory, contact details, billing records, and lifetime value.
-          </p>
-        </div>
+      <PageHeader
+        title="Clients"
+        summary={
+          totalOutstanding > 0
+            ? `${totalClientCount} in total. ${formatCurrency(totalOutstanding, symbol)} still to be paid.`
+            : `${totalClientCount} in total. Nothing outstanding.`
+        }
+      >
         <button type="button" onClick={openCreate} className="btn-primary">
           <Plus className="w-4 h-4" />
-          Add Client
+          Add client
         </button>
-      </div>
+      </PageHeader>
 
-      {/* Subtle inline summary strip */}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[var(--text-secondary)] pb-1 border-b border-[var(--border-subtle)]">
-        <span>
-          Clients: <strong className="text-[var(--text-primary)] font-mono-num">{totalClientCount}</strong>
-        </span>
-        <span>
-          Total Paid (LTV): <strong className="text-positive font-mono-num">{formatCurrency(totalLTV, symbol)}</strong>
-        </span>
-        <span>
-          Outstanding: <strong className="text-[var(--text-primary)] font-mono-num">{formatCurrency(totalOutstanding, symbol)}</strong>
-        </span>
-      </div>
-
-      {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by client name, brand, email, phone or code..."
-            className="input-field !pl-10"
-          />
-        </div>
+        <SearchInput value={search} onChange={setSearch} placeholder="Search clients" />
         <select
+          aria-label="Client type"
           value={typeFilter}
           onChange={(e) => setTypeFilter(e.target.value)}
           className="input-field sm:!w-48"
         >
-          <option value="All">All Client Types</option>
+          <option value="All">All types</option>
           {CLIENT_TYPES.map((t) => (
             <option key={t} value={t}>
               {t}
@@ -213,156 +203,85 @@ export function ClientsPage() {
         </select>
       </div>
 
-      {/* Clients Table */}
-      {loading ? (
+      {loading && clients.length === 0 ? (
         <PageLoader label="Loading clients..." />
       ) : clients.length === 0 ? (
-        <EmptyState
-          icon={<Users className="w-6 h-6" />}
-          title="No clients found"
-          description="Add your agency clients to link projects, generate sequential invoices, and track lifetime value."
-          action={
-            <button type="button" onClick={openCreate} className="btn-primary">
-              <Plus className="w-4 h-4" />
-              Add First Client
-            </button>
-          }
-        />
+        search || typeFilter !== 'All' ? (
+          <EmptyState title="No matching clients" description="Try another name or clear the filter." />
+        ) : (
+          <EmptyState
+            title="No clients yet"
+            description="Add the first brand you work with. You can then create projects and invoices for them."
+            action={
+              <button type="button" onClick={openCreate} className="btn-primary">
+                <Plus className="w-4 h-4" />
+                Add client
+              </button>
+            }
+          />
+        )
       ) : (
         <>
-          <div className="md:hidden space-y-3">
-            {clients.map((c) => (
-              <div key={c.id} className="surface-card p-4 space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <Link to={`/clients/${c.id}`} className="font-medium text-sm hover:text-accent-text">
-                    {c.company_name || c.full_name}
-                  </Link>
-                  <Badge label={c.client_type} />
-                </div>
-                <div className="text-xs text-[var(--text-muted)]">
-                  {c.full_name} {c.email ? `· ${c.email}` : ''}
-                </div>
-                <div className="flex items-center justify-between text-xs pt-2 border-t border-[var(--border-subtle)]">
-                  <span className="text-positive font-mono-num font-medium">
-                    Paid {formatCurrency(c.total_paid, symbol)}
-                  </span>
-                  <span className="text-[var(--text-secondary)] font-mono-num">
-                    Due {formatCurrency(c.outstanding_balance, symbol)}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="hidden md:block surface-card overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[var(--border-subtle)] text-[12px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  <th className="py-3.5 px-4">Client / Brand</th>
-                  <th className="py-3.5 px-4">Contact</th>
-                  <th className="py-3.5 px-4">Type</th>
-                  <th className="py-3.5 px-4 text-right">Projects</th>
-                  <th className="py-3.5 px-4 text-right">Total Billed</th>
-                  <th className="py-3.5 px-4 text-right">Total Paid</th>
-                  <th className="py-3.5 px-4 text-right">Outstanding</th>
-                  <th className="py-3.5 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-subtle)] text-xs">
-                {clients.map((c) => (
-                  <tr key={c.id} className="row-hover transition-colors">
-                    <td className="py-3.5 px-4">
-                      <Link to={`/clients/${c.id}`} className="group block">
-                        <div className="font-medium text-[var(--text-primary)] group-hover:underline flex items-center gap-2">
-                          <span>{c.company_name || c.full_name}</span>
-                          {c.is_sample && (
-                            <span className="text-[12px] px-1.5 py-0.5 rounded bg-amber-500/15 text-warning border border-amber-500/20">
-                              Sample
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[12px] text-[var(--text-muted)] mt-0.5">
-                          {c.full_name} • <span className="font-mono-num">{c.client_code}</span>
-                        </div>
-                      </Link>
-                    </td>
-                    <td className="py-3.5 px-4 text-[var(--text-secondary)]">
-                      {c.email && (
-                        <div className="flex items-center gap-1.5">
-                          <Mail className="w-3 h-3 text-[var(--text-muted)]" />
-                          <span className="truncate max-w-[180px]">{c.email}</span>
-                        </div>
-                      )}
-                      {c.phone && (
-                        <div className="flex items-center gap-1.5 mt-0.5">
-                          <Phone className="w-3 h-3 text-[var(--text-muted)]" />
-                          <span>{c.phone}</span>
-                        </div>
-                      )}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <Badge label={c.client_type} />
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-mono-num">
-                      {c.total_projects || 0}
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-mono-num font-medium">
-                      {formatCurrency(c.total_billed, symbol)}
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-mono-num font-semibold text-positive">
-                      {formatCurrency(c.total_paid, symbol)}
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-mono-num font-semibold">
-                      <span
-                        className={
-                          Number(c.outstanding_balance || 0) > 0 ? 'text-warning' : 'text-[var(--text-muted)]'
-                        }
-                      >
-                        {formatCurrency(c.outstanding_balance, symbol)}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="inline-flex items-center gap-1">
-                        <Link
-                          to={`/clients/${c.id}`}
-                          title="View Client Profile"
-                          className="p-1.5 rounded-lg hover:bg-[var(--hover-row)] text-[var(--text-secondary)] hover:text-accent-text"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </Link>
-                        <button
-                          type="button"
-                          onClick={() => openEdit(c)}
-                          title="Edit Client"
-                          className="p-1.5 rounded-lg hover:bg-[var(--hover-row)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteTarget(c)}
-                          title="Delete Client"
-                          className="p-1.5 rounded-lg hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-negative cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-        <PaginationBar
-          pagination={pagination}
-          onPageChange={setPage}
-          onLimitChange={(next) => {
-            setLimit(next);
-            setPage(1);
-          }}
-        />
+          <DataList
+            rows={clients}
+            actions={rowActions}
+            columns={[
+              {
+                header: 'Client',
+                cell: (c) => (
+                  <>
+                    <Link to={`/clients/${c.id}`} className="font-medium hover:underline">
+                      {c.company_name || c.full_name}
+                    </Link>
+                    {c.company_name && <div className="text-xs text-[var(--text-muted)]">{c.full_name}</div>}
+                  </>
+                ),
+              },
+              {
+                header: 'Contact',
+                cell: (c) => (
+                  <div className="text-[var(--text-secondary)]">
+                    {c.phone && (
+                      <a href={`tel:${c.phone.replace(/[^\d+]/g, '')}`} className="block hover:underline">
+                        {c.phone}
+                      </a>
+                    )}
+                    {c.email && (
+                      <a href={`mailto:${c.email}`} className="block hover:underline break-all">
+                        {c.email}
+                      </a>
+                    )}
+                  </div>
+                ),
+              },
+              { header: 'Projects', right: true, cell: (c) => c.total_projects || 0 },
+              { header: 'Paid so far', right: true, cell: (c) => formatCurrency(c.total_paid, symbol) },
+              {
+                header: 'Owes you',
+                right: true,
+                phone: true,
+                cell: (c) =>
+                  Number(c.outstanding_balance || 0) > 0 ? (
+                    <span className="font-semibold text-warning">
+                      {formatCurrency(c.outstanding_balance, symbol)}
+                      <span className="md:hidden font-normal"> to be paid</span>
+                    </span>
+                  ) : (
+                    <span className="text-[var(--text-muted)]">
+                      Nothing<span className="md:hidden"> to be paid</span>
+                    </span>
+                  ),
+              },
+            ]}
+          />
+          <PaginationBar
+            pagination={pagination}
+            onPageChange={setPage}
+            onLimitChange={(next) => {
+              setLimit(next);
+              setPage(1);
+            }}
+          />
         </>
       )}
 
@@ -370,8 +289,7 @@ export function ClientsPage() {
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editing ? `Edit Client (${editing.client_code})` : 'Add New Client'}
-        subtitle="Duplicate email, phone, and company combinations are automatically checked."
+        title={editing ? 'Edit client' : 'Add client'}
         maxWidth="max-w-2xl"
       >
         <form onSubmit={handleSave} className="space-y-4">
@@ -381,11 +299,11 @@ export function ClientsPage() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Full Name *
-              </label>
+<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label className="block">
+              <span className="field-label">
+                Contact person *
+              </span>
               <input
                 required
                 value={form.full_name}
@@ -393,11 +311,11 @@ export function ClientsPage() {
                 placeholder="e.g. Rohan Deshmukh"
                 className="input-field"
               />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Brand / Company Name
-              </label>
+            </label>
+            <label className="block">
+              <span className="field-label">
+                Brand or company
+              </span>
               <div className="relative">
                 <Building2 className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
@@ -407,11 +325,22 @@ export function ClientsPage() {
                   className="input-field !pl-9"
                 />
               </div>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Email Address
-              </label>
+            </label>
+            <label className="block">
+              <span className="field-label">
+                WhatsApp number
+              </span>
+              <input
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                placeholder="+91 98200 12345"
+                className="input-field"
+              />
+            </label>
+            <label className="block">
+              <span className="field-label">
+                Email
+              </span>
               <input
                 type="email"
                 value={form.email}
@@ -419,47 +348,15 @@ export function ClientsPage() {
                 placeholder="rohan@aurabotanicals.in"
                 className="input-field"
               />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Phone / WhatsApp
-              </label>
-              <input
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                placeholder="+91 98200 12345"
-                className="input-field"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Company Website
-              </label>
-              <input
-                value={form.website}
-                onChange={(e) => setForm({ ...form, website: e.target.value })}
-                placeholder="https://aurabotanicals.in"
-                className="input-field"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Instagram Handle
-              </label>
-              <div className="relative">
-                <Instagram className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  value={form.instagram}
-                  onChange={(e) => setForm({ ...form, instagram: e.target.value })}
-                  placeholder="@aurabotanicals"
-                  className="input-field !pl-9"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Client Type
-              </label>
+            </label>
+</div>
+
+<MoreDetails defaultOpen={Boolean(editing)}>
+<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label className="block">
+              <span className="field-label">
+                Client type
+              </span>
               <select
                 value={form.client_type}
                 onChange={(e) => setForm({ ...form, client_type: e.target.value })}
@@ -471,11 +368,36 @@ export function ClientsPage() {
                   </option>
                 ))}
               </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+            </label>
+            <label className="block">
+              <span className="field-label">
+                Instagram
+              </span>
+              <div className="relative">
+                <Instagram className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  value={form.instagram}
+                  onChange={(e) => setForm({ ...form, instagram: e.target.value })}
+                  placeholder="@aurabotanicals"
+                  className="input-field !pl-9"
+                />
+              </div>
+            </label>
+            <label className="block">
+              <span className="field-label">
+                Website
+              </span>
+              <input
+                value={form.website}
+                onChange={(e) => setForm({ ...form, website: e.target.value })}
+                placeholder="https://aurabotanicals.in"
+                className="input-field"
+              />
+            </label>
+            <label className="block">
+              <span className="field-label">
                 State
-              </label>
+              </span>
               <select
                 value={form.state}
                 onChange={(e) => setForm({ ...form, state: e.target.value })}
@@ -488,13 +410,11 @@ export function ClientsPage() {
                   </option>
                 ))}
               </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-              Billing Address
             </label>
+          <label className="block sm:col-span-2">
+            <span className="field-label">
+              Billing address
+            </span>
             <textarea
               rows={2}
               value={form.billing_address}
@@ -502,12 +422,11 @@ export function ClientsPage() {
               placeholder="Street, City, PIN"
               className="input-field"
             />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-              Communication & Account Notes
-            </label>
+          </label>
+          <label className="block sm:col-span-2">
+            <span className="field-label">
+              Notes
+            </span>
             <textarea
               rows={2}
               value={form.notes}
@@ -515,14 +434,16 @@ export function ClientsPage() {
               placeholder="Preferred billing cycle, creative preferences, key stakeholders..."
               className="input-field"
             />
-          </div>
+          </label>
+</div>
+</MoreDetails>
 
           <div className="flex justify-end gap-2.5 pt-2">
             <button type="button" onClick={() => setModalOpen(false)} className="btn-secondary">
               Cancel
             </button>
             <button type="submit" disabled={saving} className="btn-primary">
-              {saving ? 'Saving...' : editing ? 'Save Changes' : 'Create Client'}
+              {saving ? 'Saving...' : editing ? 'Save' : 'Add client'}
             </button>
           </div>
         </form>
@@ -533,8 +454,8 @@ export function ClientsPage() {
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
         loading={deleting}
-        title="Delete Client"
-        message={`Are you sure you want to delete "${deleteTarget?.company_name || deleteTarget?.full_name}"? Clients with linked projects or invoices are protected from deletion.`}
+        title="Delete this client?"
+        message={`"${deleteTarget?.company_name || deleteTarget?.full_name}" will be deleted. A client with projects or invoices cannot be deleted.`}
       />
     </div>
   );

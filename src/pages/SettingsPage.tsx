@@ -5,6 +5,7 @@ import { useAuth } from '@/context/AuthContext';
 import { INDIAN_STATES, todayISO } from '@/lib/format';
 import { BrandMark } from '@/components/BrandMark';
 import { ConfirmDialog } from '@/components/ui/Modal';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { PageLoader } from '@/components/ui/EmptyState';
 import type { BusinessSettings } from '@/types';
 
@@ -50,7 +51,7 @@ export function SettingsPage() {
     try {
       await api.patch('/api/auth/profile', { full_name: profileName });
       await refreshUser();
-      toast('Account profile updated', 'success');
+      toast('Name saved', 'success');
     } catch (err: any) {
       toast(err.message || 'Could not update profile', 'error');
     } finally {
@@ -65,7 +66,7 @@ export function SettingsPage() {
     try {
       await api.put('/api/settings', form);
       await refreshSettings();
-      toast('Business settings saved', 'success');
+      toast('Settings saved', 'success');
     } catch (err: any) {
       toast(err.message || 'Failed to save settings', 'error');
     } finally {
@@ -78,7 +79,7 @@ export function SettingsPage() {
     try {
       const res = await api.upload(file);
       setForm((prev) => (prev ? { ...prev, logo_url: res.url } : prev));
-      toast('Logo uploaded! Click Save Settings to apply everywhere.', 'info');
+      toast('Logo uploaded. Save settings to use it.', 'info');
     } catch (err: any) {
       toast(err.message || 'Logo upload failed', 'error');
     } finally {
@@ -90,7 +91,7 @@ export function SettingsPage() {
     setSampleBusy(true);
     try {
       await api.post('/api/sample-data/load');
-      toast('Loaded clearly-labelled [Sample] records', 'success');
+      toast('Sample data loaded', 'success');
       await loadSettings();
     } catch (err: any) {
       toast(err.message || 'Could not load sample records', 'error');
@@ -103,7 +104,7 @@ export function SettingsPage() {
     setSampleBusy(true);
     try {
       await api.delete('/api/sample-data');
-      toast('All sample records permanently removed', 'success');
+      toast('Sample data removed', 'success');
       setConfirmClearSample(false);
       await loadSettings();
     } catch (err: any) {
@@ -135,47 +136,13 @@ export function SettingsPage() {
   if (loading || !form) return <PageLoader label="Loading settings..." />;
 
   return (
-    <div className="space-y-8 max-w-4xl">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="text-sm text-[var(--text-secondary)] mt-1">
-          Manage business identity, invoice numbering, payout details, and your account.
-        </p>
-      </div>
-
-      {/* Account Settings */}
-      <form onSubmit={handleSaveProfile} className="surface-card p-6 space-y-4">
-        <h2 className="text-sm font-semibold">Account</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-              Full Name
-            </label>
-            <input
-              required
-              value={profileName}
-              onChange={(e) => setProfileName(e.target.value)}
-              className="input-field"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-              Account Email
-            </label>
-            <input disabled value={user?.email || ''} className="input-field opacity-65" />
-          </div>
-        </div>
-        <div className="flex justify-end">
-          <button type="submit" disabled={savingProfile} className="btn-secondary text-xs">
-            {savingProfile ? 'Saving...' : 'Update Account'}
-          </button>
-        </div>
-      </form>
+    <div className="space-y-6 max-w-3xl">
+      <PageHeader title="Settings" />
 
       <form onSubmit={handleSave} className="space-y-6">
         {/* Brand Identity */}
         <div className="surface-card p-6 space-y-4">
-          <h2 className="text-sm font-semibold">Brand Identity & Contact</h2>
+          <h2>Your business</h2>
           <div className="flex flex-col sm:flex-row sm:items-center gap-4 pb-3 border-b border-[var(--border-subtle)]">
             {form.logo_url ? (
               <img
@@ -187,11 +154,11 @@ export function SettingsPage() {
               <BrandMark className="w-16 h-16" />
             )}
             <div className="space-y-1.5">
-              <div className="text-xs font-medium">Studio Logo</div>
+              <div className="text-xs font-medium">Logo</div>
               <div className="flex items-center gap-2">
-                <label className="btn-secondary text-xs cursor-pointer">
-                  <Upload className="w-3.5 h-3.5" />
-                  {uploadingLogo ? 'Uploading...' : 'Upload Logo'}
+                <label className="btn-secondary cursor-pointer">
+                  <Upload className="w-4 h-4" />
+                  {uploadingLogo ? 'Uploading...' : 'Upload logo'}
                   <input
                     type="file"
                     accept="image/*"
@@ -213,69 +180,69 @@ export function SettingsPage() {
                 )}
               </div>
               <p className="text-[12px] text-[var(--text-muted)]">
-                Displayed in the Studio OS sidebar and embedded on generated PDF invoices.
+                Shown in this app and on your invoices.
               </p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Business Name *
-              </label>
+            <label className="block">
+              <span className="field-label">
+                Business name *
+              </span>
               <input
                 required
                 value={form.business_name}
                 onChange={(e) => setForm({ ...form, business_name: e.target.value })}
                 className="input-field"
               />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Business Tagline
-              </label>
+            </label>
+            <label className="block">
+              <span className="field-label">
+                Tagline
+              </span>
               <input
                 value={form.tagline}
                 onChange={(e) => setForm({ ...form, tagline: e.target.value })}
                 className="input-field"
               />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Official Email
-              </label>
+            </label>
+            <label className="block">
+              <span className="field-label">
+                Email
+              </span>
               <input
                 type="email"
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
                 className="input-field"
               />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Phone / WhatsApp
-              </label>
+            </label>
+            <label className="block">
+              <span className="field-label">
+                Phone
+              </span>
               <input
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
                 className="input-field"
               />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+            </label>
+            <label className="block">
+              <span className="field-label">
                 Website
-              </label>
+              </span>
               <input
                 value={form.website}
                 onChange={(e) => setForm({ ...form, website: e.target.value })}
                 placeholder="https://adnexa.studio"
                 className="input-field"
               />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+            </label>
+            <label className="block">
+              <span className="field-label">
                 State
-              </label>
+              </span>
               <select
                 value={form.state}
                 onChange={(e) => setForm({ ...form, state: e.target.value })}
@@ -288,49 +255,110 @@ export function SettingsPage() {
                   </option>
                 ))}
               </select>
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Business Address
-              </label>
+            </label>
+            <label className="block sm:col-span-2">
+              <span className="field-label">
+                Address
+              </span>
               <textarea
                 rows={2}
                 value={form.address}
                 onChange={(e) => setForm({ ...form, address: e.target.value })}
                 className="input-field"
               />
-            </div>
+            </label>
+          </div>
+        </div>
+
+        {/* Bank & UPI Details */}
+        <div className="surface-card p-6 space-y-4">
+          <h2>How clients pay you</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label className="block">
+              <span className="field-label">
+                Account holder
+              </span>
+              <input
+                value={form.bank_account_name}
+                onChange={(e) => setForm({ ...form, bank_account_name: e.target.value })}
+                placeholder="ADNEXA Creative Studio"
+                className="input-field"
+              />
+            </label>
+            <label className="block">
+              <span className="field-label">
+                Bank
+              </span>
+              <input
+                value={form.bank_name}
+                onChange={(e) => setForm({ ...form, bank_name: e.target.value })}
+                placeholder="HDFC Bank / ICICI Bank"
+                className="input-field"
+              />
+            </label>
+            <label className="block">
+              <span className="field-label">
+                Account number
+              </span>
+              <input
+                value={form.bank_account_number}
+                onChange={(e) => setForm({ ...form, bank_account_number: e.target.value })}
+                className="input-field font-mono-num"
+              />
+            </label>
+            <label className="block">
+              <span className="field-label">
+                IFSC code
+              </span>
+              <input
+                value={form.bank_ifsc}
+                onChange={(e) => setForm({ ...form, bank_ifsc: e.target.value.toUpperCase() })}
+                placeholder="HDFC0001234"
+                className="input-field font-mono-num uppercase"
+              />
+            </label>
+            <label className="block sm:col-span-2">
+              <span className="field-label">
+                UPI ID
+              </span>
+              <input
+                value={form.upi_id}
+                onChange={(e) => setForm({ ...form, upi_id: e.target.value })}
+                placeholder="adnexa@hdfcbank"
+                className="input-field font-mono-num"
+              />
+            </label>
           </div>
         </div>
 
         {/* Invoice Numbering & Currency */}
         <div className="surface-card p-6 space-y-4">
-          <h2 className="text-sm font-semibold">Invoice Numbering, Currency & Financial Year</h2>
+          <h2>Invoice numbering</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Invoice Prefix
-              </label>
+            <label className="block">
+              <span className="field-label">
+                Prefix
+              </span>
               <input
                 value={form.invoice_prefix}
                 onChange={(e) => setForm({ ...form, invoice_prefix: e.target.value.toUpperCase() })}
                 className="input-field font-mono-num uppercase"
               />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Numbering Format
-              </label>
+            </label>
+            <label className="block">
+              <span className="field-label">
+                Format
+              </span>
               <input
                 value={form.invoice_format}
                 onChange={(e) => setForm({ ...form, invoice_format: e.target.value })}
                 className="input-field font-mono-num"
               />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Default Currency
-              </label>
+            </label>
+            <label className="block">
+              <span className="field-label">
+                Currency
+              </span>
               <select
                 value={form.currency}
                 onChange={(e) => {
@@ -348,11 +376,11 @@ export function SettingsPage() {
                 <option value="EUR">EUR (€)</option>
                 <option value="GBP">GBP (£)</option>
               </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Financial Year Cycle
-              </label>
+            </label>
+            <label className="block">
+              <span className="field-label">
+                Financial year
+              </span>
               <select
                 value={form.fy_start_month}
                 onChange={(e) => setForm({ ...form, fy_start_month: Number(e.target.value) })}
@@ -361,100 +389,65 @@ export function SettingsPage() {
                 <option value={4}>April – March (India)</option>
                 <option value={1}>January – December</option>
               </select>
-            </div>
+            </label>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-              Default Invoice Payment Terms
-            </label>
+          <label className="block">
+            <span className="field-label">
+              Payment terms
+            </span>
             <textarea
               rows={2}
               value={form.payment_terms}
               onChange={(e) => setForm({ ...form, payment_terms: e.target.value })}
               className="input-field"
             />
-          </div>
-        </div>
-
-        {/* Bank & UPI Details */}
-        <div className="surface-card p-6 space-y-4">
-          <h2 className="text-sm font-semibold">Bank Account & UPI Details (Printed on Invoices)</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Account Holder / Studio Legal Name
-              </label>
-              <input
-                value={form.bank_account_name}
-                onChange={(e) => setForm({ ...form, bank_account_name: e.target.value })}
-                placeholder="ADNEXA Creative Studio"
-                className="input-field"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Bank Name
-              </label>
-              <input
-                value={form.bank_name}
-                onChange={(e) => setForm({ ...form, bank_name: e.target.value })}
-                placeholder="HDFC Bank / ICICI Bank"
-                className="input-field"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Account Number
-              </label>
-              <input
-                value={form.bank_account_number}
-                onChange={(e) => setForm({ ...form, bank_account_number: e.target.value })}
-                className="input-field font-mono-num"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                IFSC Code
-              </label>
-              <input
-                value={form.bank_ifsc}
-                onChange={(e) => setForm({ ...form, bank_ifsc: e.target.value.toUpperCase() })}
-                placeholder="HDFC0001234"
-                className="input-field font-mono-num uppercase"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                UPI ID
-              </label>
-              <input
-                value={form.upi_id}
-                onChange={(e) => setForm({ ...form, upi_id: e.target.value })}
-                placeholder="adnexa@hdfcbank"
-                className="input-field font-mono-num"
-              />
-            </div>
-          </div>
+          </label>
         </div>
 
         <div className="flex justify-end">
           <button type="submit" disabled={saving} className="btn-primary !px-6">
             <Save className="w-4 h-4" />
-            {saving ? 'Saving...' : 'Save Business Settings'}
+            {saving ? 'Saving...' : 'Save settings'}
           </button>
         </div>
       </form>
 
-      {/* Studio Data & Backups */}
+      {/* Account Settings */}
+      <form onSubmit={handleSaveProfile} className="surface-card p-6 space-y-4">
+        <h2>Your account</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <label className="block">
+            <span className="field-label">
+              Your name
+            </span>
+            <input
+              required
+              value={profileName}
+              onChange={(e) => setProfileName(e.target.value)}
+              className="input-field"
+            />
+          </label>
+          <label className="block">
+            <span className="field-label">
+              Email
+            </span>
+            <input disabled value={user?.email || ''} className="input-field opacity-65" />
+          </label>
+        </div>
+        <div className="flex justify-end">
+          <button type="submit" disabled={savingProfile} className="btn-secondary">
+            {savingProfile ? 'Saving...' : 'Save name'}
+          </button>
+        </div>
+      </form>
+
+      {/* Your data */}
       <div className="surface-card p-6 space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
-            <h2 className="text-sm font-semibold flex items-center gap-2">
-              <Database className="w-4 h-4 text-[var(--text-muted)]" />
-              Studio Data & Backups
-            </h2>
-            <p className="text-xs text-[var(--text-muted)] mt-0.5">
+            <h2>Your data</h2>
+            <p className="text-sm text-[var(--text-secondary)] mt-1">
               Download a copy of all your records and keep it somewhere safe. Uploaded files are not included.
             </p>
           </div>
@@ -463,9 +456,9 @@ export function SettingsPage() {
               type="button"
               disabled={backupBusy}
               onClick={handleCreateBackup}
-              className="btn-secondary text-xs"
+              className="btn-secondary"
             >
-              <ShieldCheck className="w-3.5 h-3.5" />
+              <ShieldCheck className="w-4 h-4" />
               {backupBusy ? 'Backing up...' : 'Download backup'}
             </button>
             {!hasSample ? (
@@ -473,27 +466,27 @@ export function SettingsPage() {
                 type="button"
                 disabled={sampleBusy}
                 onClick={handleLoadSample}
-                className="btn-secondary text-xs"
+                className="btn-secondary"
               >
-                <Database className="w-3.5 h-3.5" />
-                {sampleBusy ? 'Loading...' : 'Load Sample Data'}
+                <Database className="w-4 h-4" />
+                {sampleBusy ? 'Loading...' : 'Load sample data'}
               </button>
             ) : (
               <button
                 type="button"
                 disabled={sampleBusy}
                 onClick={() => setConfirmClearSample(true)}
-                className="btn-danger text-xs"
+                className="btn-secondary"
               >
-                <Trash2 className="w-3.5 h-3.5" />
-                Clear Sample Data
+                <Trash2 className="w-4 h-4" />
+                Remove sample data
               </button>
             )}
           </div>
         </div>
 
-        <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center gap-2 text-xs text-[var(--text-muted)]">
-          <CheckCircle2 className="w-3.5 h-3.5 text-positive shrink-0" />
+        <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+          <CheckCircle2 className="w-4 h-4 text-positive shrink-0" />
           <span>
             Records and uploaded files are kept in your database, not on this device.
           </span>
@@ -505,9 +498,9 @@ export function SettingsPage() {
         onClose={() => setConfirmClearSample(false)}
         onConfirm={handleClearSample}
         loading={sampleBusy}
-        title="Remove All Sample Data"
-        confirmLabel="Remove Sample Data"
-        message="This deletes only records tagged as [Sample] (clients, projects, invoices, payments, expenses). Your real agency records will remain untouched."
+        title="Remove sample data?"
+        confirmLabel="Remove"
+        message="Only the records marked as samples are deleted. Your own records stay."
       />
     </div>
   );

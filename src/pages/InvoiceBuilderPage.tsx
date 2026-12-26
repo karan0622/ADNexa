@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Plus, Trash2, Send, Save } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { addDaysISO, formatCurrency, INDIAN_STATES, todayISO } from '@/lib/format';
+import { MoreDetails } from '@/components/ui/Form';
+import { PageHeader } from '@/components/ui/PageHeader';
 import { PageLoader } from '@/components/ui/EmptyState';
 import type { Client, Invoice, Project } from '@/types';
 
@@ -67,18 +69,22 @@ export function InvoiceBuilderPage() {
         setProjects(pRes.projects || []);
         setNextNumberPreview(numRes.invoiceNumber);
 
-        if (isEditing && id) {
-          const invRes = await api.get<{ invoice: Invoice }>(`/api/invoices/${id}`);
+        const copyId = isEditing ? null : searchParams.get('copy');
+        if (id || copyId) {
+          const invRes = await api.get<{ invoice: Invoice }>(`/api/invoices/${id || copyId}`);
           const inv = invRes.invoice;
-          if (inv.status !== 'Draft') {
+          if (!copyId && inv.status !== 'Draft') {
             toast('Only draft invoices can be edited.', 'error');
             navigate(`/invoices/${inv.id}`);
             return;
           }
           setClientId(inv.client_id);
           setProjectId(inv.project_id || '');
-          setIssueDate(inv.issue_date);
-          setDueDate(inv.due_date);
+          // A duplicate is a new invoice, so it keeps today's dates.
+          if (!copyId) {
+            setIssueDate(inv.issue_date);
+            setDueDate(inv.due_date);
+          }
           setClientAddress(inv.client_address_snapshot || '');
           setClientState(inv.client_state_snapshot || '');
           setItems(
@@ -122,7 +128,7 @@ export function InvoiceBuilderPage() {
           }
         }
       } catch (err: any) {
-        toast(err.message || 'Failed to initialize invoice builder', 'error');
+        toast(err.message || 'Could not load the invoice form', 'error');
       } finally {
         if (active) setLoading(false);
       }
@@ -198,7 +204,7 @@ export function InvoiceBuilderPage() {
 
   const handleSubmit = async (finalize: boolean) => {
     if (!clientId) {
-      toast('Please select a client first.', 'error');
+      toast('Choose a client first.', 'error');
       return;
     }
     const cleanItems = items
@@ -209,7 +215,7 @@ export function InvoiceBuilderPage() {
         unit_price: Math.max(0, Number(it.unit_price || 0)),
       }));
     if (cleanItems.length === 0) {
-      toast('Add at least one line item.', 'error');
+      toast('Describe what you are billing for.', 'error');
       return;
     }
 
@@ -240,8 +246,8 @@ export function InvoiceBuilderPage() {
 
       toast(
         finalize
-          ? `Invoice ${res.invoice.invoice_number} finalized & issued.`
-          : 'Draft invoice saved.',
+          ? `Invoice ${res.invoice.invoice_number} issued.`
+          : 'Draft saved',
         'success'
       );
       navigate(`/invoices/${res.invoice.id}`);
@@ -252,7 +258,7 @@ export function InvoiceBuilderPage() {
     }
   };
 
-  if (loading) return <PageLoader label="Preparing invoice generator..." />;
+  if (loading) return <PageLoader label="Loading..." />;
 
   const siteDisplay = (settings?.website || 'ADNEXA STUDIO')
     .replace(/^https?:\/\//i, '')
@@ -260,59 +266,21 @@ export function InvoiceBuilderPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <Link
-            to="/invoices"
-            className="p-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)]"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </Link>
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">
-              {isEditing ? 'Edit Draft Invoice' : 'Create Invoice'}
-            </h1>
-            <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-              Next invoice number:{' '}
-              <span className="font-mono-num font-medium text-accent-text">
-                {nextNumberPreview}
-              </span>
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={() => handleSubmit(false)}
-            className="btn-secondary"
-          >
-            <Save className="w-4 h-4" />
-            Save Draft
-          </button>
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={() => handleSubmit(true)}
-            className="btn-primary"
-          >
-            <Send className="w-4 h-4" />
-            {submitting ? 'Generating...' : 'Finalize & Issue'}
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        back={{ to: '/invoices', label: 'Invoices' }}
+        title={isEditing ? 'Edit draft invoice' : 'New invoice'}
+        summary={`This will be number ${nextNumberPreview}`}
+      />
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* Left Form (7 cols) */}
         <div className="xl:col-span-7 space-y-5">
-          <div className="surface-card p-5 space-y-4">
-            <h2 className="text-sm font-semibold">Client & Project</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+<section className="surface-card p-5 space-y-4">
+<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <label className="block">
+                <span className="field-label">
                   Client *
-                </label>
+                </span>
                 <select
                   value={clientId}
                   onChange={(e) => handleSelectClient(e.target.value)}
@@ -325,91 +293,59 @@ export function InvoiceBuilderPage() {
                     </option>
                   ))}
                 </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                  Project (Optional)
-                </label>
+              </label>
+              <label className="block">
+                <span className="field-label">
+                  Project (optional)
+                </span>
                 <select
                   value={projectId}
                   onChange={(e) => handleSelectProject(e.target.value)}
                   className="input-field"
                 >
-                  <option value="">None / Direct Retainer</option>
+                  <option value="">No project</option>
                   {clientProjects.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.project_code} — {p.name}
                     </option>
                   ))}
                 </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                  Invoice Date *
-                </label>
+              </label>
+              <label className="block">
+                <span className="field-label">
+                  Invoice date
+                </span>
                 <input
                   type="date"
                   value={issueDate}
                   onChange={(e) => setIssueDate(e.target.value)}
                   className="input-field"
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                  Due Date *
-                </label>
+              </label>
+              <label className="block">
+                <span className="field-label">
+                  Due date
+                </span>
                 <input
                   type="date"
                   value={dueDate}
                   onChange={(e) => setDueDate(e.target.value)}
                   className="input-field"
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                  City / State
-                </label>
-                <select
-                  value={clientState}
-                  onChange={(e) => setClientState(e.target.value)}
-                  className="input-field"
-                >
-                  <option value="">Select state (optional)</option>
-                  {INDIAN_STATES.map((st) => (
-                    <option key={st} value={st}>
-                      {st}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                  Billing Address
-                </label>
-                <input
-                  value={clientAddress}
-                  onChange={(e) => setClientAddress(e.target.value)}
-                  placeholder="Street, City, PIN"
-                  className="input-field"
-                />
-              </div>
-            </div>
-          </div>
+              </label>
+</div>
+{clients.length === 0 && (
+  <p className="text-sm text-[var(--text-secondary)]">
+    You have no clients yet.{' '}
+    <Link to="/clients?action=new" className="text-accent-text underline underline-offset-2">
+      Add one first
+    </Link>
+  </p>
+)}
+</section>
 
-          <div className="surface-card p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold">Line Items</h2>
-              <button
-                type="button"
-                onClick={() =>
-                  setItems((prev) => [...prev, { description: '', quantity: '1', unit_price: '0' }])
-                }
-                className="btn-secondary !py-1.5 !px-3 text-xs"
-              >
-                <Plus className="w-3.5 h-3.5" /> Add Item
-              </button>
-            </div>
-
+<section className="surface-card p-5 space-y-4">
+<h2>What are you billing for?</h2>
             <div className="space-y-2.5">
               {items.map((item, idx) => {
                 const lineTotal =
@@ -417,7 +353,7 @@ export function InvoiceBuilderPage() {
                 return (
                   <div
                     key={idx}
-                    className="grid grid-cols-12 gap-2.5 items-center p-3 rounded-lg bg-[var(--bg-surface-2)] border border-[var(--border-subtle)]"
+                    className="grid grid-cols-12 gap-2.5 items-center pb-4 border-b border-[var(--border-subtle)]"
                   >
                     <div className="col-span-12 sm:col-span-6">
                       <input
@@ -427,8 +363,8 @@ export function InvoiceBuilderPage() {
                           next[idx] = { ...next[idx], description: e.target.value };
                           setItems(next);
                         }}
-                        placeholder="Description of service"
-                        className="input-field !bg-[var(--bg-surface)]"
+                        placeholder="What you did, e.g. 30-second product film"
+                        className="input-field"
                       />
                     </div>
                     <div className="col-span-4 sm:col-span-2">
@@ -443,7 +379,8 @@ export function InvoiceBuilderPage() {
                           setItems(next);
                         }}
                         placeholder="Qty"
-                        className="input-field !bg-[var(--bg-surface)] font-mono-num text-right"
+                        aria-label="Quantity"
+                        className="input-field font-mono-num text-right"
                       />
                     </div>
                     <div className="col-span-5 sm:col-span-3">
@@ -458,7 +395,8 @@ export function InvoiceBuilderPage() {
                           setItems(next);
                         }}
                         placeholder="Price"
-                        className="input-field !bg-[var(--bg-surface)] font-mono-num text-right"
+                        aria-label="Price"
+                        className="input-field font-mono-num text-right"
                       />
                     </div>
                     <div className="col-span-3 sm:col-span-1 flex justify-end">
@@ -466,37 +404,53 @@ export function InvoiceBuilderPage() {
                         type="button"
                         disabled={items.length === 1}
                         onClick={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
-                        className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-negative disabled:opacity-30 cursor-pointer"
+                        aria-label="Remove item"
+                        className="icon-btn hover:!text-negative disabled:opacity-30"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
-                    <div className="col-span-12 text-right text-[12px] font-mono-num text-[var(--text-muted)]">
+                    {items.length > 1 && (
+                    <div className="col-span-12 text-right text-sm font-mono-num text-[var(--text-muted)]">
                       Amount:{' '}
                       <strong className="text-[var(--text-primary)]">
                         {formatCurrency(lineTotal, symbol)}
                       </strong>
                     </div>
+                    )}
                   </div>
                 );
               })}
             </div>
-          </div>
 
-          <div className="surface-card p-5 space-y-4">
-            <h2 className="text-sm font-semibold">Discount & Notes</h2>
+<div className="flex items-center justify-between gap-4">
+  <button
+    type="button"
+    onClick={() => setItems((prev) => [...prev, { description: '', quantity: '1', unit_price: '0' }])}
+    className="btn-secondary"
+  >
+    <Plus className="w-4 h-4" /> Add another
+  </button>
+  <div className="text-right">
+    <div className="text-sm text-[var(--text-secondary)]">Total</div>
+    <div className="text-xl font-semibold font-mono-num">{formatCurrency(calc.grandTotal, symbol)}</div>
+  </div>
+</div>
+
+<MoreDetails label="Discount, notes and address (optional)" defaultOpen={isEditing}>
+<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="max-w-xs">
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Discount (Optional)
-              </label>
+              <div className="field-label">
+                Discount
+              </div>
               <div className="flex gap-2">
                 <select
                   value={discountType}
                   onChange={(e) => setDiscountType(e.target.value as 'flat' | 'percent')}
                   className="input-field !w-24"
                 >
-                  <option value="flat">{symbol} Flat</option>
-                  <option value="percent">% Pct</option>
+                  <option value="flat">{symbol}</option>
+                  <option value="percent">%</option>
                 </select>
                 <input
                   type="number"
@@ -508,11 +462,39 @@ export function InvoiceBuilderPage() {
                 />
               </div>
             </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Notes (Optional)
+              <label className="block">
+                <span className="field-label">
+                  State
+                </span>
+                <select
+                  value={clientState}
+                  onChange={(e) => setClientState(e.target.value)}
+                  className="input-field"
+                >
+                  <option value="">Select state (optional)</option>
+                  {INDIAN_STATES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
               </label>
+</div>
+              <label className="block">
+                <span className="field-label">
+                  Billing address
+                </span>
+                <input
+                  value={clientAddress}
+                  onChange={(e) => setClientAddress(e.target.value)}
+                  placeholder="Street, City, PIN"
+                  className="input-field"
+                />
+              </label>
+            <label className="block">
+              <span className="field-label">
+                Note to client
+              </span>
               <textarea
                 rows={2}
                 value={notes}
@@ -520,13 +502,26 @@ export function InvoiceBuilderPage() {
                 placeholder="Thank you for working with ADNEXA®."
                 className="input-field"
               />
-            </div>
-          </div>
+            </label>
+</MoreDetails>
+</section>
+
+<div className="flex flex-col sm:flex-row sm:justify-end gap-2.5">
+  <button type="button" disabled={submitting} onClick={() => handleSubmit(false)} className="btn-secondary !py-2.5">
+    Save as draft
+  </button>
+  <button type="button" disabled={submitting} onClick={() => handleSubmit(true)} className="btn-primary !py-2.5">
+    {submitting ? 'Saving...' : 'Issue invoice'}
+  </button>
+</div>
+<p className="text-sm text-[var(--text-secondary)] sm:text-right">
+  Once issued, an invoice can be cancelled but not edited.
+</p>
         </div>
 
         {/* Right Live Preview Matching Exact Uploaded Template (5 cols) */}
-        <div className="xl:col-span-5 xl:sticky xl:top-20">
-          <div className="bg-white text-zinc-900 rounded-xl shadow-2xl border border-zinc-200 px-6 py-7">
+        <div className="xl:col-span-5 xl:sticky xl:top-24">
+          <div className="bg-white text-zinc-900 rounded-xl border border-zinc-200 px-6 py-7">
             {settings?.logo_url && (
               <img src={settings.logo_url} alt="" className="h-9 max-w-36 object-contain object-left mb-4" />
             )}

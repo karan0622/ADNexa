@@ -329,7 +329,7 @@ export interface AnalyticsData {
     net_profit: number;
     outstanding_receivables: number;
     collection_rate: number;
-    revenue_growth_pct: number;
+    revenue_growth_pct: number | null;
     avg_project_value: number;
     avg_invoice_value: number;
     total_projects?: number;

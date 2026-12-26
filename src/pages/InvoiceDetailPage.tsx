@@ -1,16 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import {
-  ArrowLeft,
-  Download,
-  Printer,
-  CreditCard,
-  Send,
-  Edit3,
-  Ban,
-  CheckCircle2,
-  Trash2,
-} from 'lucide-react';
+import { Copy, Download, Send } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { PAYMENT_METHODS, formatCurrency, formatDate, todayISO } from '@/lib/format';
@@ -19,6 +9,8 @@ import { isOverdue, upiQrDataUrl } from '@/lib/share';
 import { SendInvoiceModal } from '@/components/SendInvoiceModal';
 import { Badge } from '@/components/ui/Badge';
 import { Modal, ConfirmDialog } from '@/components/ui/Modal';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { Row, Section } from '@/components/ui/Records';
 import { PageLoader } from '@/components/ui/EmptyState';
 import type { Invoice } from '@/types';
 
@@ -104,10 +96,10 @@ export function InvoiceDetailPage() {
     setActionBusy(true);
     try {
       const res = await api.post<{ invoice: Invoice }>(`/api/invoices/${invoice.id}/finalize`);
-      toast(`Finalized as ${res.invoice.invoice_number}`, 'success');
+      toast(`Issued as ${res.invoice.invoice_number}`, 'success');
       await load();
     } catch (err: any) {
-      toast(err.message || 'Could not finalize invoice', 'error');
+      toast(err.message || 'Could not issue the invoice', 'error');
     } finally {
       setActionBusy(false);
     }
@@ -118,7 +110,7 @@ export function InvoiceDetailPage() {
     setActionBusy(true);
     try {
       await api.post(`/api/invoices/${invoice.id}/cancel`);
-      toast('Invoice cancelled. Number remains permanently locked.', 'info');
+      toast('Invoice cancelled', 'info');
       setConfirmCancel(false);
       await load();
     } catch (err: any) {
@@ -167,7 +159,7 @@ export function InvoiceDetailPage() {
         notes: payNotes,
         idempotency_key: payIdemKey,
       });
-      toast('Payment recorded & ledger updated automatically', 'success');
+      toast('Payment recorded', 'success');
       setPayModal(false);
       await load();
     } catch (err: any) {
@@ -200,106 +192,57 @@ export function InvoiceDetailPage() {
 
   return (
     <div className="space-y-6">
-      {/* Action Header (hidden when printing) */}
-      <div className="no-print flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <Link
-            to="/invoices"
-            className="p-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)]"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </Link>
-          <div>
-            <div className="flex items-center gap-2.5">
-              <h1 className="text-xl font-semibold font-mono-num tracking-tight">
-                {invoice.invoice_number}
-              </h1>
+      <div className="no-print">
+        <PageHeader
+          back={{ to: '/invoices', label: 'Invoices' }}
+          title={<span className="font-mono-num">{invoice.status === 'Draft' ? 'Draft invoice' : invoice.invoice_number}</span>}
+          summary={
+            <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <Link to={`/clients/${invoice.client_id}`} className="text-accent-text hover:underline">
+                {invoice.client_company_snapshot || invoice.client_name_snapshot}
+              </Link>
               <Badge label={invoice.status} />
-            </div>
-            <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-              {invoice.client_company_snapshot || invoice.client_name_snapshot}
-              {invoice.project_name ? ` · ${invoice.project_name}` : ''}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
+            </span>
+          }
+        >
           {invoice.status === 'Draft' && (
             <>
-              <button
-                type="button"
-                onClick={() => navigate(`/invoices/${invoice.id}/edit`)}
-                className="btn-secondary text-xs"
-              >
-                <Edit3 className="w-3.5 h-3.5" />
-                Edit Draft
+              <button type="button" onClick={() => setConfirmDelete(true)} className="btn-secondary !text-negative">
+                Delete
               </button>
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={handleFinalize}
-                className="btn-primary text-xs"
-              >
-                <Send className="w-3.5 h-3.5" />
-                Finalize & Issue
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(true)}
-                className="btn-danger text-xs"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                Delete Draft
+              <Link to={`/invoices/${invoice.id}/edit`} className="btn-secondary">
+                Edit
+              </Link>
+              <button type="button" disabled={actionBusy} onClick={handleFinalize} className="btn-primary">
+                Issue invoice
               </button>
             </>
           )}
-
+          {invoice.status !== 'Draft' && (
+            <>
+              <Link to={`/invoices/new?copy=${invoice.id}`} className="btn-secondary">
+                <Copy className="w-4 h-4" />
+                Duplicate
+              </Link>
+              <button type="button" disabled={downloading} onClick={handleDownloadPdf} className="btn-secondary">
+                <Download className="w-4 h-4" />
+                {downloading ? 'Preparing...' : 'PDF'}
+              </button>
+            </>
+          )}
           {!['Draft', 'Cancelled'].includes(invoice.status) && (
-            <button type="button" onClick={() => setSendOpen(true)} className="btn-primary text-xs">
-              <Send className="w-3.5 h-3.5" />
+            <button type="button" onClick={() => setSendOpen(true)} className="btn-primary">
+              <Send className="w-4 h-4" />
               {isOverdue(invoice) ? 'Send reminder' : 'Send invoice'}
             </button>
           )}
-
-          {canPay && (
-            <button type="button" onClick={openPaymentModal} className="btn-secondary text-xs">
-              <CreditCard className="w-3.5 h-3.5" />
-              Record Payment
-            </button>
-          )}
-
-          <button
-            type="button"
-            disabled={downloading}
-            onClick={handleDownloadPdf}
-            className="btn-secondary text-xs"
-          >
-            <Download className="w-3.5 h-3.5" />
-            {downloading ? 'Generating PDF...' : 'Download PDF'}
-          </button>
-
-          <button type="button" onClick={() => window.print()} className="btn-secondary text-xs">
-            <Printer className="w-3.5 h-3.5" />
-            Print
-          </button>
-
-          {invoice.status !== 'Draft' && invoice.status !== 'Cancelled' && invoice.amount_paid === 0 && (
-            <button
-              type="button"
-              onClick={() => setConfirmCancel(true)}
-              className="btn-secondary !text-negative text-xs"
-            >
-              <Ban className="w-3.5 h-3.5" />
-              Cancel
-            </button>
-          )}
-        </div>
+        </PageHeader>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* Clean Minimalist White Editorial Invoice Sheet (8 cols) */}
         <div className="xl:col-span-8">
-          <div className="print-only-sheet bg-white text-zinc-900 rounded-xl shadow-2xl border border-zinc-200 px-5 sm:px-12 py-8 sm:py-12">
+          <div className="print-only-sheet bg-white text-zinc-900 rounded-xl border border-zinc-200 px-5 sm:px-12 py-8 sm:py-12">
             {logoUrl && (
               <img src={logoUrl} alt={biz.business_name} className="h-12 max-w-48 object-contain object-left mb-6" />
             )}
@@ -496,83 +439,50 @@ export function InvoiceDetailPage() {
 
         {/* Right Side Panel: Settlement & Payment History (hidden on print) */}
         <div className="no-print xl:col-span-4 space-y-5">
-          <div className="surface-card p-5 space-y-4">
-            <h2 className="text-sm font-semibold">Settlement Status</h2>
-            <div className="space-y-2 text-xs">
+          <section className="surface-card p-5 text-sm">
+            <h2 className="mb-3">Payment</h2>
+            <dl className="space-y-2">
               <div className="flex justify-between">
-                <span className="text-[var(--text-secondary)]">Total</span>
-                <span className="font-mono-num font-medium">
-                  {formatCurrency(invoice.grand_total, symbol)}
-                </span>
+                <dt className="text-[var(--text-secondary)]">Total</dt>
+                <dd className="font-mono-num">{formatCurrency(invoice.grand_total, symbol)}</dd>
               </div>
               <div className="flex justify-between">
-                <span className="text-[var(--text-secondary)]">Paid</span>
-                <span className="font-mono-num font-medium text-positive">
-                  {formatCurrency(invoice.amount_paid, symbol)}
-                </span>
+                <dt className="text-[var(--text-secondary)]">Paid</dt>
+                <dd className="font-mono-num">{formatCurrency(invoice.amount_paid, symbol)}</dd>
               </div>
-              <div className="flex justify-between pt-2 border-t border-[var(--border-subtle)] text-sm font-semibold">
-                <span>Balance Due</span>
-                <span className="font-mono-num">{formatCurrency(invoice.balance_due, symbol)}</span>
+              <div className="flex justify-between pt-2 border-t border-[var(--border-subtle)] font-semibold">
+                <dt>{invoice.status === 'Paid' ? 'Fully paid' : 'Still due'}</dt>
+                <dd className="font-mono-num">{formatCurrency(invoice.balance_due, symbol)}</dd>
               </div>
-            </div>
-
-            {invoice.grand_total > 0 && (
-              <div>
-                <div className="h-1.5 rounded-full bg-[var(--bg-surface-2)] overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-emerald-500 transition-all"
-                    style={{
-                      width: `${Math.min(100, Math.round((invoice.amount_paid / invoice.grand_total) * 100))}%`,
-                    }}
-                  />
-                </div>
-                <div className="text-[12px] text-[var(--text-muted)] mt-1.5 text-right">
-                  {Math.min(100, Math.round((invoice.amount_paid / invoice.grand_total) * 100))}% collected
-                </div>
-              </div>
-            )}
-
+            </dl>
             {canPay && (
-              <button type="button" onClick={openPaymentModal} className="btn-secondary w-full text-xs">
-                <CreditCard className="w-3.5 h-3.5" />
-                Record Partial / Full Payment
+              <button type="button" onClick={openPaymentModal} className="btn-secondary w-full mt-4">
+                Record payment
               </button>
             )}
+          </section>
 
-            {invoice.status === 'Paid' && (
-              <div className="flex items-center gap-2 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-xs text-positive">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>This invoice is fully paid.</span>
-              </div>
-            )}
-          </div>
+          {(invoice.payments?.length ?? 0) > 0 && (
+            <Section title="Payments received">
+              {invoice.payments!.map((pay) => (
+                <Row
+                  key={pay.id}
+                  title={formatDate(pay.payment_date)}
+                  detail={[pay.payment_method, pay.reference_number].filter(Boolean).join(' · ')}
+                  right={<span className="font-medium text-positive">{formatCurrency(pay.amount, symbol)}</span>}
+                />
+              ))}
+            </Section>
+          )}
 
-          <div className="surface-card p-5">
-            <h2 className="text-sm font-semibold mb-3">
-              Payment History ({invoice.payments?.length || 0})
-            </h2>
-            {!invoice.payments || invoice.payments.length === 0 ? (
-              <p className="text-xs text-[var(--text-muted)] py-3">
-                No payments recorded yet.
-              </p>
-            ) : (
-              <div className="divide-y divide-[var(--border-subtle)]">
-                {invoice.payments.map((pay) => (
-                  <div key={pay.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
-                    <div>
-                      <div className="font-mono-num font-medium">{pay.payment_code}</div>
-                      <div className="text-[12px] text-[var(--text-muted)]">
-                        {formatDate(pay.payment_date)} · {pay.payment_method}
-                        {pay.reference_number ? ` · ${pay.reference_number}` : ''}
-                      </div>
-                    </div>
-                    <span className="font-mono-num font-semibold text-positive">
-                      +{formatCurrency(pay.amount, symbol)}
-                    </span>
-                  </div>
-                ))}
-              </div>
+          <div className="flex flex-wrap gap-x-5 gap-y-2 px-1 text-sm">
+            <button type="button" onClick={() => window.print()} className="text-[var(--text-secondary)] hover:underline cursor-pointer">
+              Print
+            </button>
+            {!['Draft', 'Cancelled'].includes(invoice.status) && invoice.amount_paid === 0 && (
+              <button type="button" onClick={() => setConfirmCancel(true)} className="text-negative hover:underline cursor-pointer">
+                Cancel this invoice
+              </button>
             )}
           </div>
         </div>
@@ -588,15 +498,15 @@ export function InvoiceDetailPage() {
       <Modal
         open={payModal}
         onClose={() => setPayModal(false)}
-        title={`Record Payment — ${invoice.invoice_number}`}
-        subtitle={`Remaining balance: ${formatCurrency(invoice.balance_due, symbol)}`}
+        title="Record payment"
+        subtitle={`Still due: ${formatCurrency(invoice.balance_due, symbol)}`}
       >
         <form onSubmit={handleRecordPayment} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Amount Received ({symbol}) *
-              </label>
+            <label className="block">
+              <span className="field-label">
+                Amount ({symbol}) *
+              </span>
               <input
                 type="number"
                 required
@@ -607,11 +517,11 @@ export function InvoiceDetailPage() {
                 onChange={(e) => setPayAmount(e.target.value)}
                 className="input-field font-mono-num"
               />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Payment Date *
-              </label>
+            </label>
+            <label className="block">
+              <span className="field-label">
+                Date *
+              </span>
               <input
                 type="date"
                 required
@@ -619,11 +529,11 @@ export function InvoiceDetailPage() {
                 onChange={(e) => setPayDate(e.target.value)}
                 className="input-field"
               />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Payment Method
-              </label>
+            </label>
+            <label className="block">
+              <span className="field-label">
+                Paid by
+              </span>
               <select
                 value={payMethod}
                 onChange={(e) => setPayMethod(e.target.value)}
@@ -635,36 +545,36 @@ export function InvoiceDetailPage() {
                   </option>
                 ))}
               </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Transaction Reference / UTR
-              </label>
+            </label>
+            <label className="block">
+              <span className="field-label">
+                Reference number (optional)
+              </span>
               <input
                 value={payRef}
                 onChange={(e) => setPayRef(e.target.value)}
                 placeholder="e.g. UTR412899012"
                 className="input-field font-mono-num"
               />
-            </div>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-              Notes
             </label>
+          </div>
+          <label className="block">
+            <span className="field-label">
+              Notes (optional)
+            </span>
             <textarea
               rows={2}
               value={payNotes}
               onChange={(e) => setPayNotes(e.target.value)}
               className="input-field"
             />
-          </div>
+          </label>
           <div className="flex justify-end gap-2.5 pt-2">
             <button type="button" onClick={() => setPayModal(false)} className="btn-secondary">
               Cancel
             </button>
             <button type="submit" disabled={recordingPay} className="btn-primary">
-              {recordingPay ? 'Recording...' : 'Record Payment'}
+              {recordingPay ? 'Saving...' : 'Record payment'}
             </button>
           </div>
         </form>
@@ -675,9 +585,9 @@ export function InvoiceDetailPage() {
         onClose={() => setConfirmCancel(false)}
         onConfirm={handleCancelInvoice}
         loading={actionBusy}
-        title="Cancel Finalized Invoice"
-        confirmLabel="Cancel Invoice"
-        message={`Cancel ${invoice.invoice_number}? It will be excluded from Total Billed and Outstanding Balance while keeping its number permanently locked.`}
+        title="Cancel this invoice?"
+        confirmLabel="Cancel invoice"
+        message={`${invoice.invoice_number} will no longer count as billed or due. Its number stays used, so your numbering has no gaps.`}
       />
 
       <ConfirmDialog
@@ -685,8 +595,8 @@ export function InvoiceDetailPage() {
         onClose={() => setConfirmDelete(false)}
         onConfirm={handleDeleteDraft}
         loading={actionBusy}
-        title="Delete Draft Invoice"
-        message="Permanently delete this draft invoice?"
+        title="Delete this draft?"
+        message="This cannot be undone."
       />
     </div>
   );
