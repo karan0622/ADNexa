@@ -652,18 +652,6 @@ export function ProjectsPage() {
 
               <div>
                 <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                  Assigned Team Member (Optional)
-                </label>
-                <input
-                  value={form.assigned_to}
-                  onChange={(e) => setForm({ ...form, assigned_to: e.target.value })}
-                  placeholder="e.g. Creative Director / Motion Team"
-                  className="input-field"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
                   Status
                 </label>
                 <select

@@ -1,15 +1,15 @@
 import crypto from 'node:crypto';
-import { db } from '../db.js';
+import { db, withTransaction } from '../db.js';
 import { generateNextCode, logActivity, recalculateProjectReceived, round2, todayISO } from '../financials.js';
 import { paginateList } from '../pagination.js';
 
 export function registerProjectRoutes(app, requireAuth) {
   // List all projects with client info and financial breakdown
-  app.get('/api/projects', requireAuth, (req, res) => {
+  app.get('/api/projects', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
     const { search = '', status = '', category = '', priority = '', client_id = '' } = req.query;
 
-    const rows = db
+    const rows = await db
       .prepare(
         `WITH inv_agg AS (
            SELECT
@@ -95,9 +95,9 @@ export function registerProjectRoutes(app, requireAuth) {
   });
 
   // Get single project detail with full financial & activity history
-  app.get('/api/projects/:id', requireAuth, (req, res) => {
+  app.get('/api/projects/:id', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
-    const project = db
+    const project = await db
       .prepare(
         `SELECT p.*, c.full_name AS client_name, c.company_name AS client_company,
                 c.email AS client_email, c.phone AS client_phone, c.client_code
@@ -112,9 +112,9 @@ export function registerProjectRoutes(app, requireAuth) {
     }
 
     // Ensure amount_received is strictly in sync
-    const received = recalculateProjectReceived(agencyId, project.id);
+    const received = await recalculateProjectReceived(agencyId, project.id);
 
-    const invoices = db
+    const invoices = await db
       .prepare(
         `SELECT * FROM invoices
          WHERE project_id = ? AND agency_id = ?
@@ -122,7 +122,7 @@ export function registerProjectRoutes(app, requireAuth) {
       )
       .all(project.id, agencyId);
 
-    const payments = db
+    const payments = await db
       .prepare(
         `SELECT DISTINCT pay.*, i.invoice_number
          FROM payments pay
@@ -132,7 +132,7 @@ export function registerProjectRoutes(app, requireAuth) {
       )
       .all(agencyId, project.id, project.id);
 
-    const expenses = db
+    const expenses = await db
       .prepare(
         `SELECT * FROM expenses
          WHERE project_id = ? AND agency_id = ?
@@ -140,13 +140,13 @@ export function registerProjectRoutes(app, requireAuth) {
       )
       .all(project.id, agencyId);
 
-    const activity = db
+    const activity = await db
       .prepare(
         `SELECT * FROM activity_logs
          WHERE agency_id = ?
            AND (
              (entity_type = 'project' AND entity_id = ?)
-             OR metadata_json LIKE ?
+             OR metadata_json ILIKE ?
            )
          ORDER BY created_at DESC
          LIMIT 30`
@@ -190,7 +190,7 @@ export function registerProjectRoutes(app, requireAuth) {
   });
 
   // Create project
-  app.post('/api/projects', requireAuth, (req, res) => {
+  app.post('/api/projects', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
     const {
       name,
@@ -217,7 +217,7 @@ export function registerProjectRoutes(app, requireAuth) {
       return res.status(400).json({ error: 'Please select a client for this project.' });
     }
 
-    const client = db
+    const client = await db
       .prepare('SELECT id, full_name, company_name FROM clients WHERE id = ? AND agency_id = ?')
       .get(client_id, agencyId);
     if (!client) {
@@ -225,12 +225,13 @@ export function registerProjectRoutes(app, requireAuth) {
     }
 
     const id = crypto.randomUUID();
-    const projectCode = generateNextCode('projects', 'project_code', 'PRJ', agencyId, 3);
     const numBudget = Math.max(0, round2(budget));
     const numProgress = status === 'Completed' ? 100 : Math.max(0, Math.min(100, parseInt(progress || 0, 10) || 0));
     const resolvedCompletion = status === 'Completed' ? completion_date || todayISO() : completion_date || '';
 
-    db.prepare(
+    await withTransaction(async () => {
+    const projectCode = await generateNextCode('projects', 'project_code', 'PRJ', agencyId, 3);
+    await db.prepare(
       `INSERT INTO projects (
          id, agency_id, project_code, name, client_id, category, description,
          budget, amount_received, start_date, deadline, completion_date,
@@ -256,12 +257,13 @@ export function registerProjectRoutes(app, requireAuth) {
       JSON.stringify(Array.isArray(attachments) ? attachments : [])
     );
 
-    logActivity(agencyId, req.user.id, 'project', id, 'created', `Created project "${cleanName}" (${projectCode})`, {
+    await logActivity(agencyId, req.user.id, 'project', id, 'created', `Created project "${cleanName}" (${projectCode})`, {
       project_id: id,
       client_id,
     });
+    });
 
-    const created = db.prepare('SELECT * FROM projects WHERE id = ?').get(id);
+    const created = await db.prepare('SELECT * FROM projects WHERE id = ?').get(id);
     res.status(201).json({
       project: {
         ...created,
@@ -272,9 +274,9 @@ export function registerProjectRoutes(app, requireAuth) {
   });
 
   // Update project
-  app.put('/api/projects/:id', requireAuth, (req, res) => {
+  app.put('/api/projects/:id', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
-    const existing = db
+    const existing = await db
       .prepare('SELECT * FROM projects WHERE id = ? AND agency_id = ?')
       .get(req.params.id, agencyId);
     if (!existing) {
@@ -300,12 +302,12 @@ export function registerProjectRoutes(app, requireAuth) {
         ? JSON.stringify(Array.isArray(body.attachments) ? body.attachments : [])
         : existing.attachments_json;
 
-    db.prepare(
+    await db.prepare(
       `UPDATE projects SET
          name = ?, client_id = ?, category = ?, description = ?, budget = ?,
          start_date = ?, deadline = ?, completion_date = ?, status = ?,
          priority = ?, assigned_to = ?, progress = ?, notes = ?, attachments_json = ?,
-         updated_at = datetime('now')
+         updated_at = adnexa_now()
        WHERE id = ? AND agency_id = ?`
     ).run(
       String(body.name ?? existing.name).trim(),
@@ -326,12 +328,12 @@ export function registerProjectRoutes(app, requireAuth) {
       agencyId
     );
 
-    logActivity(agencyId, req.user.id, 'project', existing.id, 'updated', `Updated project "${body.name ?? existing.name}" (${nextStatus})`, {
+    await logActivity(agencyId, req.user.id, 'project', existing.id, 'updated', `Updated project "${body.name ?? existing.name}" (${nextStatus})`, {
       project_id: existing.id,
       client_id: body.client_id ?? existing.client_id,
     });
 
-    const updated = db.prepare('SELECT * FROM projects WHERE id = ?').get(existing.id);
+    const updated = await db.prepare('SELECT * FROM projects WHERE id = ?').get(existing.id);
     res.json({
       project: {
         ...updated,
@@ -342,18 +344,18 @@ export function registerProjectRoutes(app, requireAuth) {
   });
 
   // Delete project
-  app.delete('/api/projects/:id', requireAuth, (req, res) => {
+  app.delete('/api/projects/:id', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
-    const existing = db
+    const existing = await db
       .prepare('SELECT * FROM projects WHERE id = ? AND agency_id = ?')
       .get(req.params.id, agencyId);
     if (!existing) {
       return res.status(404).json({ error: 'Project not found' });
     }
 
-    const invCount = db
+    const invCount = (await db
       .prepare('SELECT COUNT(*) AS cnt FROM invoices WHERE project_id = ? AND agency_id = ?')
-      .get(existing.id, agencyId)?.cnt;
+      .get(existing.id, agencyId))?.cnt;
 
     if (invCount > 0) {
       return res.status(409).json({
@@ -361,8 +363,8 @@ export function registerProjectRoutes(app, requireAuth) {
       });
     }
 
-    db.prepare('DELETE FROM projects WHERE id = ? AND agency_id = ?').run(existing.id, agencyId);
-    logActivity(agencyId, req.user.id, 'project', existing.id, 'deleted', `Deleted project "${existing.name}"`);
+    await db.prepare('DELETE FROM projects WHERE id = ? AND agency_id = ?').run(existing.id, agencyId);
+    await logActivity(agencyId, req.user.id, 'project', existing.id, 'deleted', `Deleted project "${existing.name}"`);
     res.json({ ok: true });
   });
 }

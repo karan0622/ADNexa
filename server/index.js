@@ -1,3 +1,4 @@
+import { setupProblems } from './config.js';
 import express from 'express';
 import cors from 'cors';
 import path from 'node:path';
@@ -5,7 +6,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { db, initDatabase } from './db.js';
-import { registerAuthRoutes, requireAuth } from './auth.js';
+import { ensureFixedStudioAccount, registerAuthRoutes, requireAuth } from './auth.js';
 import { registerClientRoutes } from './routes/clients.js';
 import { registerProjectRoutes } from './routes/projects.js';
 import { registerInvoiceRoutes } from './routes/invoices.js';
@@ -15,15 +16,41 @@ import { registerDashboardRoutes } from './routes/dashboard.js';
 import { registerAnalyticsRoutes } from './routes/analytics.js';
 import { registerSettingsRoutes } from './routes/settings.js';
 import { logEvent, requestLogger } from './logger.js';
-import { startScheduledBackups } from './backup.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-initDatabase();
+let starting;
+/** Tables and the studio account must exist before the first request. A failed start is retried. */
+export function ready() {
+  starting ??= initDatabase()
+    .then(ensureFixedStudioAccount)
+    .catch((err) => {
+      starting = undefined;
+      throw err;
+    });
+  return starting;
+}
+
+/** Express 4 doesn't catch errors from async handlers, so hand them to the error handler. */
+function forwardAsyncErrors(app) {
+  for (const method of ['get', 'post', 'put', 'patch', 'delete']) {
+    const original = app[method].bind(app);
+    app[method] = (route, ...handlers) =>
+      original(
+        route,
+        ...handlers.map((h) =>
+          typeof h === 'function'
+            ? (req, res, next) => Promise.resolve().then(() => h(req, res, next)).catch(next)
+            : h
+        )
+      );
+  }
+}
 
 export function createApp() {
   const app = express();
+  forwardAsyncErrors(app);
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
 
@@ -36,7 +63,7 @@ export function createApp() {
     next();
   });
 
-  const allowedOrigin = process.env.ALLOWED_ORIGIN ? process.env.ALLOWED_ORIGIN.split(',').map((s) => s.trim()) : true;
+  const allowedOrigin = process.env.ALLOWED_ORIGIN ? process.env.ALLOWED_ORIGIN.split(',').map((s) => s.trim()) : process.env.NODE_ENV !== 'production';
   app.use(cors({ origin: allowedOrigin, credentials: true }));
   app.use(requestLogger);
   app.use(express.json({ limit: '2mb' }));
@@ -49,18 +76,24 @@ export function createApp() {
     return next(err);
   });
 
-  const uploadsDir = path.resolve(__dirname, '../uploads');
-  if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
-  // Require authentication before serving uploaded receipts, logos, or attachments
-  app.use('/uploads', requireAuth, express.static(uploadsDir, { dotfiles: 'deny' }));
+  app.use(['/api', '/uploads'], async (_req, res, next) => {
+    const problems = setupProblems();
+    if (problems.length) return res.status(503).json({ error: `Setup isn't finished. ${problems.join(' ')}` });
+    try {
+      await ready();
+      next();
+    } catch (err) {
+      logEvent('error', 'database_unavailable', { error: err.message, code: err.code || null });
+      res.status(503).json({
+        error: "Can't reach the database. If Supabase has paused the project, open Supabase and resume it.",
+      });
+    }
+  });
 
-  app.get('/api/health', (_req, res) => {
-    const check = db.prepare('SELECT 1 AS ok').get();
-    res.json({
-      ok: check?.ok === 1,
-      service: 'ADNEXA Studio OS API',
-      timestamp: new Date().toISOString(),
-    });
+  // Also called once a day by Vercel, which keeps a free Supabase project from pausing
+  app.get('/api/health', async (_req, res) => {
+    const check = await db.prepare('SELECT 1 AS ok').get();
+    res.json({ ok: check?.ok === 1, service: 'ADNEXA Studio OS API', timestamp: new Date().toISOString() });
   });
 
   registerAuthRoutes(app);
@@ -88,7 +121,7 @@ export function createApp() {
     });
   }
 
-  // Centralized error handler (never leaks raw SQLite internal errors or stack traces)
+  // Centralized error handler (never leaks raw database internal errors or stack traces)
   app.use((err, req, res, _next) => {
     const status = err.status && err.status >= 400 && err.status < 600 ? err.status : 500;
     logEvent('error', 'unhandled_api_error', {
@@ -100,7 +133,7 @@ export function createApp() {
       error: err.message,
     });
     const safeMessage =
-      status < 500 && err.message && !String(err.code || '').startsWith('ERR_SQLITE')
+      status < 500 && err.message && !String(err.code || '').match(/^[0-9A-Z]{5}$/)
         ? err.message
         : 'An internal server error occurred.';
     res.status(status).json({ error: safeMessage, request_id: req.requestId });
@@ -114,7 +147,6 @@ if (isMain) {
   const port = parseInt(process.env.PORT || '4000', 10);
   const host = process.env.HOST || '0.0.0.0';
   const app = createApp();
-  const backupTimer = startScheduledBackups();
 
   const server = app.listen(port, host, () => {
     logEvent('info', 'server_started', { url: `http://${host}:${port}` });
@@ -122,12 +154,8 @@ if (isMain) {
 
   const shutdown = (signal) => {
     logEvent('info', 'server_shutdown', { signal });
-    if (backupTimer) clearInterval(backupTimer);
-    server.close(() => {
-      try {
-        db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
-        db.close();
-      } catch {}
+    server.close(async () => {
+      await db.close().catch(() => {});
       process.exit(0);
     });
   };

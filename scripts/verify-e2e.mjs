@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import { isolateDatabase } from './test-db.mjs';
 
 // Isolate E2E verification database in a temporary directory
-const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'adnexa-e2e-'));
-process.env.ADNEXA_DATA_DIR = tempDir;
-process.env.ADNEXA_DB_PATH = path.join(tempDir, 'test-adnexa.db');
+const tempDir = isolateDatabase('e2e');
 
 const { createApp } = await import('../server/index.js');
 const { db } = await import('../server/db.js');
@@ -252,7 +249,7 @@ try {
 } finally {
   server.close();
   try {
-    db.close();
+    await db.close();
   } catch {}
   try {
     fs.rmSync(tempDir, { recursive: true, force: true });

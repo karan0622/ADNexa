@@ -2,8 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Save, Upload, ShieldCheck, Database, Trash2, CheckCircle2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
-import { INDIAN_STATES } from '@/lib/format';
-import { isSupabaseConfigured } from '@/lib/supabase';
+import { INDIAN_STATES, todayISO } from '@/lib/format';
 import { BrandMark } from '@/components/BrandMark';
 import { ConfirmDialog } from '@/components/ui/Modal';
 import { PageLoader } from '@/components/ui/EmptyState';
@@ -117,8 +116,15 @@ export function SettingsPage() {
   const handleCreateBackup = async () => {
     setBackupBusy(true);
     try {
-      const res = await api.post<{ backup: { filename: string } }>('/api/backups', { label: 'manual' });
-      toast(`Verified backup saved: ${res.backup.filename}`, 'success');
+      const res = await fetch('/api/backup', { credentials: 'include' });
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || 'Could not create backup');
+      const url = URL.createObjectURL(await res.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `adnexa-backup-${todayISO()}.json`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      toast('Backup downloaded', 'success');
     } catch (err: any) {
       toast(err.message || 'Could not create backup', 'error');
     } finally {
@@ -449,7 +455,7 @@ export function SettingsPage() {
               Studio Data & Backups
             </h2>
             <p className="text-xs text-[var(--text-muted)] mt-0.5">
-              Save a verified backup copy of your studio records, or manage optional sample data.
+              Download a copy of all your records and keep it somewhere safe. Uploaded files are not included.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -460,7 +466,7 @@ export function SettingsPage() {
               className="btn-secondary text-xs"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              {backupBusy ? 'Backing up...' : 'Create Backup'}
+              {backupBusy ? 'Backing up...' : 'Download backup'}
             </button>
             {!hasSample ? (
               <button
@@ -489,9 +495,7 @@ export function SettingsPage() {
         <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center gap-2 text-xs text-[var(--text-muted)]">
           <CheckCircle2 className="w-3.5 h-3.5 text-positive shrink-0" />
           <span>
-            {isSupabaseConfigured
-              ? 'Connected to Supabase cloud database.'
-              : 'All records are safely stored with automatic daily backup support.'}
+            Records and uploaded files are kept in your database, not on this device.
           </span>
         </div>
       </div>

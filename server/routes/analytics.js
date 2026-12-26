@@ -8,16 +8,16 @@ import {
 } from '../financials.js';
 
 export function registerAnalyticsRoutes(app, requireAuth) {
-  app.get('/api/analytics', requireAuth, (req, res) => {
+  app.get('/api/analytics', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
-    refreshOverdueInvoices(agencyId);
+    await refreshOverdueInvoices(agencyId);
 
-    const settings = db.prepare('SELECT fy_start_month FROM business_settings WHERE agency_id = ?').get(agencyId);
+    const settings = await db.prepare('SELECT fy_start_month FROM business_settings WHERE agency_id = ?').get(agencyId);
     const fyStartMonth = settings?.fy_start_month || 4;
     const currentFY = getFinancialYearLabel(todayISO(), fyStartMonth);
     const fyParam = String(req.query.fy || currentFY);
 
-    const allPayments = db
+    const allPayments = await db
       .prepare(
         `SELECT pay.*, c.full_name AS client_name, c.company_name AS client_company,
                 p.name AS project_name, p.category AS project_category
@@ -29,7 +29,7 @@ export function registerAnalyticsRoutes(app, requireAuth) {
       )
       .all(agencyId);
 
-    const allInvoices = db
+    const allInvoices = await db
       .prepare(
         `SELECT i.*, p.category AS project_category, p.name AS project_name
          FROM invoices i
@@ -38,8 +38,8 @@ export function registerAnalyticsRoutes(app, requireAuth) {
       )
       .all(agencyId);
 
-    const allExpenses = db.prepare('SELECT * FROM expenses WHERE agency_id = ?').all(agencyId);
-    const allProjects = db
+    const allExpenses = await db.prepare('SELECT * FROM expenses WHERE agency_id = ?').all(agencyId);
+    const allProjects = await db
       .prepare(
         `SELECT p.*, c.full_name AS client_name, c.company_name AS client_company
          FROM projects p

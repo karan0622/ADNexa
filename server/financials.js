@@ -11,8 +11,9 @@ export function isValidISODate(val) {
   return typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val);
 }
 
-export function todayISO() {
+export function todayISO(offsetDays = 0) {
   const now = new Date();
+  now.setDate(now.getDate() + offsetDays);
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
@@ -60,13 +61,13 @@ export function formatInvoiceNumber(prefix, fyLabel, seq, format = '{PREFIX}/{FY
 /**
  * Peek next sequential invoice number without incrementing.
  */
-export function peekNextInvoiceNumber(agencyId, issueDate) {
-  const settings = db
+export async function peekNextInvoiceNumber(agencyId, issueDate) {
+  const settings = await db
     .prepare('SELECT invoice_prefix, invoice_format, fy_start_month FROM business_settings WHERE agency_id = ?')
     .get(agencyId);
   const fyStartMonth = settings?.fy_start_month || 4;
   const fyLabel = getFinancialYearLabel(issueDate || todayISO(), fyStartMonth);
-  const row = db
+  const row = await db
     .prepare('SELECT last_seq FROM invoice_sequences WHERE agency_id = ? AND fy_label = ?')
     .get(agencyId, fyLabel);
   const nextSeq = (row?.last_seq || 0) + 1;
@@ -86,15 +87,15 @@ export function peekNextInvoiceNumber(agencyId, issueDate) {
  * Atomically allocate & lock next sequential invoice number inside a transaction.
  * Guarantees finalized numbers are strictly monotonic and NEVER reused.
  */
-export function allocateNextInvoiceNumber(agencyId, issueDate) {
-  return withTransaction(() => {
-    const settings = db
+export async function allocateNextInvoiceNumber(agencyId, issueDate) {
+  return await withTransaction(async () => {
+    const settings = await db
       .prepare('SELECT invoice_prefix, invoice_format, fy_start_month FROM business_settings WHERE agency_id = ?')
       .get(agencyId);
     const fyStartMonth = settings?.fy_start_month || 4;
     const fyLabel = getFinancialYearLabel(issueDate || todayISO(), fyStartMonth);
 
-    const existing = db
+    const existing = await db
       .prepare('SELECT last_seq FROM invoice_sequences WHERE agency_id = ? AND fy_label = ?')
       .get(agencyId, fyLabel);
 
@@ -108,7 +109,7 @@ export function allocateNextInvoiceNumber(agencyId, issueDate) {
 
     // Extra safety: ensure no collision with any existing invoice_number
     while (
-      db
+      await db
         .prepare('SELECT 1 FROM invoices WHERE agency_id = ? AND invoice_number = ?')
         .get(agencyId, candidate)
     ) {
@@ -122,13 +123,13 @@ export function allocateNextInvoiceNumber(agencyId, issueDate) {
     }
 
     if (existing) {
-      db.prepare('UPDATE invoice_sequences SET last_seq = ? WHERE agency_id = ? AND fy_label = ?').run(
+      await db.prepare('UPDATE invoice_sequences SET last_seq = ? WHERE agency_id = ? AND fy_label = ?').run(
         nextSeq,
         agencyId,
         fyLabel
       );
     } else {
-      db.prepare('INSERT INTO invoice_sequences (agency_id, fy_label, last_seq) VALUES (?, ?, ?)').run(
+      await db.prepare('INSERT INTO invoice_sequences (agency_id, fy_label, last_seq) VALUES (?, ?, ?)').run(
         agencyId,
         fyLabel,
         nextSeq
@@ -231,11 +232,11 @@ export function computeInvoiceTotals({
 /**
  * Updates Sent invoices past due_date to Overdue (does not overwrite Paid / Partially Paid / Draft / Cancelled).
  */
-export function refreshOverdueInvoices(agencyId) {
+export async function refreshOverdueInvoices(agencyId) {
   const today = todayISO();
-  db.prepare(
+  await db.prepare(
     `UPDATE invoices
-     SET status = 'Overdue', updated_at = datetime('now')
+     SET status = 'Overdue', updated_at = adnexa_now()
      WHERE agency_id = ?
        AND status = 'Sent'
        AND balance_due > 0
@@ -247,13 +248,13 @@ export function refreshOverdueInvoices(agencyId) {
  * Recalculates an invoice's amount_paid, balance_due, status from actual payments,
  * AND recalculates any associated project's amount_received without double-counting.
  */
-export function recalculateInvoiceAndProject(agencyId, invoiceId, explicitProjectId = null) {
-  const inv = db
+export async function recalculateInvoiceAndProject(agencyId, invoiceId, explicitProjectId = null) {
+  const inv = await db
     .prepare('SELECT * FROM invoices WHERE id = ? AND agency_id = ?')
     .get(invoiceId, agencyId);
 
   if (inv) {
-    const payRow = db
+    const payRow = await db
       .prepare('SELECT COALESCE(SUM(amount), 0) AS total_paid FROM payments WHERE invoice_id = ? AND agency_id = ?')
       .get(invoiceId, agencyId);
 
@@ -274,16 +275,16 @@ export function recalculateInvoiceAndProject(agencyId, invoiceId, explicitProjec
       }
     }
 
-    db.prepare(
+    await db.prepare(
       `UPDATE invoices
-       SET amount_paid = ?, balance_due = ?, status = ?, updated_at = datetime('now')
+       SET amount_paid = ?, balance_due = ?, status = ?, updated_at = adnexa_now()
        WHERE id = ? AND agency_id = ?`
     ).run(amountPaid, balanceDue, nextStatus, invoiceId, agencyId);
   }
 
   const projectId = explicitProjectId || inv?.project_id;
   if (projectId) {
-    recalculateProjectReceived(agencyId, projectId);
+    await recalculateProjectReceived(agencyId, projectId);
   }
 }
 
@@ -292,8 +293,8 @@ export function recalculateInvoiceAndProject(agencyId, invoiceId, explicitProjec
  * (linked directly via payments.project_id OR indirectly via invoices.project_id).
  * Prevents any double-counting!
  */
-export function recalculateProjectReceived(agencyId, projectId) {
-  const row = db
+export async function recalculateProjectReceived(agencyId, projectId) {
+  const row = await db
     .prepare(
       `SELECT COALESCE(SUM(amount), 0) AS total_received
        FROM (
@@ -302,19 +303,19 @@ export function recalculateProjectReceived(agencyId, projectId) {
          LEFT JOIN invoices i ON i.id = p.invoice_id
          WHERE p.agency_id = ?
            AND (p.project_id = ? OR i.project_id = ?)
-       )`
+       ) AS linked`
     )
     .get(agencyId, projectId, projectId);
 
   const received = round2(row?.total_received || 0);
-  db.prepare(
-    `UPDATE projects SET amount_received = ?, updated_at = datetime('now') WHERE id = ? AND agency_id = ?`
+  await db.prepare(
+    `UPDATE projects SET amount_received = ?, updated_at = adnexa_now() WHERE id = ? AND agency_id = ?`
   ).run(received, projectId, agencyId);
   return received;
 }
 
-export function logActivity(agencyId, userId, entityType, entityId, action, title, metadata = {}) {
-  db.prepare(
+export async function logActivity(agencyId, userId, entityType, entityId, action, title, metadata = {}) {
+  await db.prepare(
     `INSERT INTO activity_logs (id, agency_id, user_id, entity_type, entity_id, action, title, metadata_json)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
@@ -336,11 +337,11 @@ const ALLOWED_CODE_TARGETS = {
   expenses: 'expense_code',
 };
 
-export function generateNextCode(table, column, prefix, agencyId, pad = 3) {
+export async function generateNextCode(table, column, prefix, agencyId, pad = 3) {
   if (ALLOWED_CODE_TARGETS[table] !== column) {
     throw new Error('Invalid code target');
   }
-  const rows = db
+  const rows = await db
     .prepare(`SELECT ${column} AS code FROM ${table} WHERE agency_id = ?`)
     .all(agencyId);
   let maxNum = 0;

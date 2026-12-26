@@ -11,15 +11,15 @@ function inRange(dateStr, startDate, endDate) {
 }
 
 export function registerDashboardRoutes(app, requireAuth) {
-  app.get('/api/dashboard', requireAuth, (req, res) => {
+  app.get('/api/dashboard', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
-    refreshOverdueInvoices(agencyId);
+    await refreshOverdueInvoices(agencyId);
 
     const { range = 'all_time', start_date = '', end_date = '' } = req.query;
     const { startDate, endDate } = resolveDateFilter(String(range), String(start_date), String(end_date));
 
-    const clients = db.prepare('SELECT * FROM clients WHERE agency_id = ? ORDER BY created_at DESC').all(agencyId);
-    const projects = db
+    const clients = await db.prepare('SELECT * FROM clients WHERE agency_id = ? ORDER BY created_at DESC').all(agencyId);
+    const projects = await db
       .prepare(
         `SELECT p.*, c.full_name AS client_name, c.company_name AS client_company
          FROM projects p
@@ -28,7 +28,7 @@ export function registerDashboardRoutes(app, requireAuth) {
          ORDER BY p.created_at DESC`
       )
       .all(agencyId);
-    const invoices = db
+    const invoices = await db
       .prepare(
         `SELECT i.*, p.name AS project_name
          FROM invoices i
@@ -37,7 +37,7 @@ export function registerDashboardRoutes(app, requireAuth) {
          ORDER BY i.issue_date DESC, i.created_at DESC`
       )
       .all(agencyId);
-    const payments = db
+    const payments = await db
       .prepare(
         `SELECT pay.*, c.full_name AS client_name, c.company_name AS client_company,
                 i.invoice_number, p.name AS project_name
@@ -49,10 +49,10 @@ export function registerDashboardRoutes(app, requireAuth) {
          ORDER BY pay.payment_date DESC, pay.created_at DESC`
       )
       .all(agencyId);
-    const expenses = db
+    const expenses = await db
       .prepare('SELECT * FROM expenses WHERE agency_id = ? ORDER BY expense_date DESC')
       .all(agencyId);
-    const activities = db
+    const activities = await db
       .prepare('SELECT * FROM activity_logs WHERE agency_id = ? ORDER BY created_at DESC LIMIT 15')
       .all(agencyId);
 
@@ -326,13 +326,13 @@ export function registerDashboardRoutes(app, requireAuth) {
   });
 
   // Notifications endpoint (overdue invoices, due soon, upcoming deadlines)
-  app.get('/api/notifications', requireAuth, (req, res) => {
+  app.get('/api/notifications', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
-    refreshOverdueInvoices(agencyId);
+    await refreshOverdueInvoices(agencyId);
     const today = todayISO();
-    const soon = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+    const soon = todayISO(7);
 
-    const overdueInvoices = db
+    const overdueInvoices = await db
       .prepare(
         `SELECT id, invoice_number, client_name_snapshot, client_company_snapshot, balance_due, due_date
          FROM invoices
@@ -341,7 +341,7 @@ export function registerDashboardRoutes(app, requireAuth) {
       )
       .all(agencyId, today);
 
-    const dueSoonInvoices = db
+    const dueSoonInvoices = await db
       .prepare(
         `SELECT id, invoice_number, client_name_snapshot, client_company_snapshot, balance_due, due_date
          FROM invoices
@@ -350,7 +350,7 @@ export function registerDashboardRoutes(app, requireAuth) {
       )
       .all(agencyId, today, soon);
 
-    const dueProjects = db
+    const dueProjects = await db
       .prepare(
         `SELECT id, project_code, name, deadline, status
          FROM projects
@@ -390,7 +390,7 @@ export function registerDashboardRoutes(app, requireAuth) {
   });
 
   // Global search across Clients, Projects, Invoices, Payments, Expenses
-  app.get('/api/search', requireAuth, (req, res) => {
+  app.get('/api/search', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
     const q = String(req.query.q || '').trim();
     if (!q) {
@@ -398,42 +398,42 @@ export function registerDashboardRoutes(app, requireAuth) {
     }
     const like = `%${q}%`;
 
-    const clients = db
+    const clients = await db
       .prepare(
         `SELECT id, client_code, full_name, company_name, email FROM clients
-         WHERE agency_id = ? AND (full_name LIKE ? OR company_name LIKE ? OR email LIKE ? OR client_code LIKE ?)
+         WHERE agency_id = ? AND (full_name ILIKE ? OR company_name ILIKE ? OR email ILIKE ? OR client_code ILIKE ?)
          LIMIT 5`
       )
       .all(agencyId, like, like, like, like);
 
-    const projects = db
+    const projects = await db
       .prepare(
         `SELECT id, project_code, name, status, category FROM projects
-         WHERE agency_id = ? AND (name LIKE ? OR project_code LIKE ? OR category LIKE ?)
+         WHERE agency_id = ? AND (name ILIKE ? OR project_code ILIKE ? OR category ILIKE ?)
          LIMIT 5`
       )
       .all(agencyId, like, like, like);
 
-    const invoices = db
+    const invoices = await db
       .prepare(
         `SELECT id, invoice_number, client_name_snapshot, client_company_snapshot, grand_total, status FROM invoices
-         WHERE agency_id = ? AND (invoice_number LIKE ? OR client_name_snapshot LIKE ? OR client_company_snapshot LIKE ?)
+         WHERE agency_id = ? AND (invoice_number ILIKE ? OR client_name_snapshot ILIKE ? OR client_company_snapshot ILIKE ?)
          LIMIT 5`
       )
       .all(agencyId, like, like, like);
 
-    const payments = db
+    const payments = await db
       .prepare(
         `SELECT id, payment_code, amount, payment_date, payment_method, reference_number FROM payments
-         WHERE agency_id = ? AND (payment_code LIKE ? OR reference_number LIKE ?)
+         WHERE agency_id = ? AND (payment_code ILIKE ? OR reference_number ILIKE ?)
          LIMIT 5`
       )
       .all(agencyId, like, like);
 
-    const expenses = db
+    const expenses = await db
       .prepare(
         `SELECT id, expense_code, title, category, amount, expense_date FROM expenses
-         WHERE agency_id = ? AND (title LIKE ? OR vendor LIKE ? OR expense_code LIKE ?)
+         WHERE agency_id = ? AND (title ILIKE ? OR vendor ILIKE ? OR expense_code ILIKE ?)
          LIMIT 5`
       )
       .all(agencyId, like, like, like);
@@ -442,10 +442,10 @@ export function registerDashboardRoutes(app, requireAuth) {
   });
 
   // Full activity history endpoint for "View All Activity"
-  app.get('/api/activity', requireAuth, (req, res) => {
+  app.get('/api/activity', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
     const limit = Math.min(200, Math.max(10, parseInt(String(req.query.limit || '60'), 10) || 60));
-    const activities = db
+    const activities = await db
       .prepare('SELECT * FROM activity_logs WHERE agency_id = ? ORDER BY created_at DESC LIMIT ?')
       .all(agencyId, limit);
     res.json({ activities });

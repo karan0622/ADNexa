@@ -1,15 +1,12 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import { isolateDatabase } from './test-db.mjs';
 import { performance } from 'node:perf_hooks';
 
 const SCALE = parseInt(process.env.ADNEXA_STRESS_SCALE || '1000', 10);
 const CONCURRENCY = parseInt(process.env.ADNEXA_STRESS_CONCURRENCY || '15', 10);
 
-const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'adnexa-stress-'));
-process.env.ADNEXA_DATA_DIR = tempDir;
-process.env.ADNEXA_DB_PATH = path.join(tempDir, 'stress-adnexa.db');
+const tempDir = isolateDatabase('stress');
 
 const { createApp } = await import('../server/index.js');
 const { db } = await import('../server/db.js');
@@ -425,11 +422,11 @@ try {
   };
 
   // Resource footprint
-  const dbStat = fs.statSync(process.env.ADNEXA_DB_PATH);
+  const dbSize = (await db.prepare('SELECT pg_database_size(current_database()) AS bytes').get()).bytes;
   const mem = process.memoryUsage();
   report.resources = {
     totalDurationSec: round2((performance.now() - totalStart) / 1000),
-    dbFileSizeMB: round2(dbStat.size / (1024 * 1024)),
+    dbFileSizeMB: round2(dbSize / (1024 * 1024)),
     rssMemoryMB: round2(mem.rss / (1024 * 1024)),
     heapUsedMB: round2(mem.heapUsed / (1024 * 1024)),
   };
@@ -438,7 +435,7 @@ try {
 } finally {
   server.close();
   try {
-    db.close();
+    await db.close();
   } catch {}
   try {
     fs.rmSync(tempDir, { recursive: true, force: true });

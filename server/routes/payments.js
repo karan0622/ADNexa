@@ -13,11 +13,11 @@ import { paginateList } from '../pagination.js';
 
 export function registerPaymentRoutes(app, requireAuth) {
   // List all payments
-  app.get('/api/payments', requireAuth, (req, res) => {
+  app.get('/api/payments', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
     const { search = '', method = '', client_id = '', invoice_id = '', start_date = '', end_date = '' } = req.query;
 
-    const rows = db
+    const rows = await db
       .prepare(
         `SELECT pay.*,
            c.full_name AS client_name,
@@ -67,7 +67,7 @@ export function registerPaymentRoutes(app, requireAuth) {
   });
 
   // Record a payment (supports partial & multiple payments, idempotency key, duplicate UTR guard, strictly atomic)
-  app.post('/api/payments', requireAuth, (req, res) => {
+  app.post('/api/payments', requireAuth, async (req, res) => {
     try {
       const agencyId = req.user.agency_id;
       const {
@@ -96,19 +96,19 @@ export function registerPaymentRoutes(app, requireAuth) {
 
       const cleanRef = String(reference_number || '').trim();
 
-      const result = withTransaction(() => {
+      const result = await withTransaction(async () => {
         // Idempotent replay check: return original recorded payment instead of double-recording
         if (idemKey) {
-          const existingPay = db
+          const existingPay = await db
             .prepare('SELECT * FROM payments WHERE agency_id = ? AND idempotency_key = ?')
             .get(agencyId, idemKey);
           if (existingPay) {
-            const existingInv = db.prepare('SELECT * FROM invoices WHERE id = ?').get(existingPay.invoice_id);
+            const existingInv = await db.prepare('SELECT * FROM invoices WHERE id = ?').get(existingPay.invoice_id);
             return { payment: existingPay, invoice: existingInv, idempotent_replay: true };
           }
         }
 
-        const inv = db
+        const inv = await db
           .prepare('SELECT * FROM invoices WHERE id = ? AND agency_id = ?')
           .get(invoice_id, agencyId);
 
@@ -130,7 +130,7 @@ export function registerPaymentRoutes(app, requireAuth) {
 
         // Prevent accidental duplicate transaction reference (UTR/UPI Ref) on the same invoice
         if (cleanRef) {
-          const dupRef = db
+          const dupRef = await db
             .prepare(
               'SELECT id, payment_code FROM payments WHERE agency_id = ? AND invoice_id = ? AND lower(reference_number) = ?'
             )
@@ -145,9 +145,9 @@ export function registerPaymentRoutes(app, requireAuth) {
         }
 
         const currentPaid = round2(
-          db
+          (await db
             .prepare('SELECT COALESCE(SUM(amount), 0) AS s FROM payments WHERE invoice_id = ? AND agency_id = ?')
-            .get(inv.id, agencyId)?.s || 0
+            .get(inv.id, agencyId))?.s || 0
         );
         const remaining = round2(Math.max(0, Number(inv.grand_total) - currentPaid));
 
@@ -165,9 +165,9 @@ export function registerPaymentRoutes(app, requireAuth) {
         }
 
         const id = crypto.randomUUID();
-        const paymentCode = generateNextCode('payments', 'payment_code', 'PAY', agencyId, 4);
+        const paymentCode = await generateNextCode('payments', 'payment_code', 'PAY', agencyId, 4);
 
-        db.prepare(
+        await db.prepare(
           `INSERT INTO payments (
              id, agency_id, payment_code, client_id, invoice_id, project_id,
              amount, payment_date, payment_method, reference_number, notes, idempotency_key
@@ -188,11 +188,11 @@ export function registerPaymentRoutes(app, requireAuth) {
         );
 
         // Atomically recalculate invoice balance, status, and linked project amount_received
-        recalculateInvoiceAndProject(agencyId, inv.id, inv.project_id);
+        await recalculateInvoiceAndProject(agencyId, inv.id, inv.project_id);
 
-        const updatedInv = db.prepare('SELECT * FROM invoices WHERE id = ?').get(inv.id);
+        const updatedInv = await db.prepare('SELECT * FROM invoices WHERE id = ?').get(inv.id);
 
-        logActivity(
+        await logActivity(
           agencyId,
           req.user.id,
           'payment',
@@ -209,11 +209,11 @@ export function registerPaymentRoutes(app, requireAuth) {
           }
         );
 
-        const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(id);
+        const payment = await db.prepare('SELECT * FROM payments WHERE id = ?').get(id);
         return { payment, invoice: updatedInv, idempotent_replay: false };
       });
 
-      refreshOverdueInvoices(agencyId);
+      await refreshOverdueInvoices(agencyId);
       res.status(result.idempotent_replay ? 200 : 201).json(result);
     } catch (err) {
       res.status(err.status || 500).json({ error: err.message || 'Failed to record payment.' });
@@ -221,10 +221,10 @@ export function registerPaymentRoutes(app, requireAuth) {
   });
 
   // Delete a payment and recalculate invoice + project atomically
-  app.delete('/api/payments/:id', requireAuth, (req, res) => {
+  app.delete('/api/payments/:id', requireAuth, async (req, res) => {
     try {
       const agencyId = req.user.agency_id;
-      const existing = db
+      const existing = await db
         .prepare('SELECT * FROM payments WHERE id = ? AND agency_id = ?')
         .get(req.params.id, agencyId);
 
@@ -232,11 +232,11 @@ export function registerPaymentRoutes(app, requireAuth) {
         return res.status(404).json({ error: 'Payment not found' });
       }
 
-      withTransaction(() => {
-        db.prepare('DELETE FROM payments WHERE id = ? AND agency_id = ?').run(existing.id, agencyId);
-        recalculateInvoiceAndProject(agencyId, existing.invoice_id, existing.project_id);
+      await withTransaction(async () => {
+        await db.prepare('DELETE FROM payments WHERE id = ? AND agency_id = ?').run(existing.id, agencyId);
+        await recalculateInvoiceAndProject(agencyId, existing.invoice_id, existing.project_id);
 
-        logActivity(
+        await logActivity(
           agencyId,
           req.user.id,
           'payment',

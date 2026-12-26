@@ -2,15 +2,14 @@
 
 **ADNEXA®** — *Creative & Advertising Studio* — *"Turning Ideas Into Impactful Ads."*
 
-ADNEXA Studio OS is a full-stack internal business & financial operating system built for creative and advertising studios. It features real relational persistence, agency-scoped authentication, atomic financial accounting, sequential commercial invoicing with vector PDF exports, Indian Financial Year (April–March) analytics, and a premium Stripe/Linear-inspired dark UI.
+ADNEXA Studio OS is a full-stack internal business & financial operating system built for creative and advertising studios. It features real relational persistence, agency-scoped authentication, atomic financial accounting, sequential commercial invoicing with vector PDF exports, Indian Financial Year (April–March) analytics.
 
 ---
 
 ## Core Architecture
 
 - **Frontend:** React 19, TypeScript, Tailwind CSS v4, Recharts, Lucide Icons, jsPDF + AutoTable (vector PDF invoices), SheetJS (`xlsx` CSV & Excel exports).
-- **Backend API & Local Relational DB:** Node.js + Express + built-in ACID SQLite (`node:sqlite` with `PRAGMA foreign_keys = ON` and WAL mode) with 9 normalized relational tables (`profiles`, `business_settings`, `clients`, `projects`, `invoices`, `invoice_items`, `payments`, `expenses`, `activity_logs`).
-- **Production Supabase Schema Included:** Complete PostgreSQL migration in `supabase/migrations/001_initial_schema.sql` with all 9 tables, foreign keys, indexes, atomic PostgreSQL RPC transactions (`record_payment_tx`), Row Level Security (RLS), and Storage bucket policies (`adnexa-assets`).
+- **API:** Node.js + Express over Postgres. Production uses Supabase (`DATABASE_URL` or `POSTGRES_URL`); development and tests use PGlite, an embedded Postgres, so nothing needs installing. The schema is in `server/schema.js`.
 
 ---
 
@@ -47,5 +46,27 @@ Open **http://localhost:5173** in development (or **http://localhost:4000** in p
 - **Optional Indian GST:** Tax is never auto-applied unless GST registration is configured in Settings. Automatically splits **CGST + SGST** (intra-state) or **IGST** (inter-state).
 - **Historical Snapshots:** Finalized invoices snapshot client and studio billing details so future edits never alter historical invoices.
 - **No Hidden Demo Data:** Workspaces start clean; optional clearly-labelled `[Sample]` records can be loaded and removed with one click in Settings.
-=======
-# ADNexa
+
+---
+
+## Going live on Vercel with Supabase
+
+The front end and the API both run on Vercel (`vercel.json`, `api/index.js`). All records and uploaded files are stored in Supabase.
+
+1. In the Vercel project, open **Storage**, create a **Supabase** database (Mumbai region is closest to the function region) and connect it to this project. That sets `POSTGRES_URL`.
+2. Under **Settings > Environment Variables**, add `ADNEXA_ADMIN_PASSWORD` (12 characters or more). The username is `adnexa.studio`.
+3. Redeploy and sign in. Tables are created on the first request.
+
+If either setting is missing, the API answers with a message that says which one.
+Changing the password later signs out every device.
+
+Every table has row level security on with no policies, so Supabase's public API cannot read them; only this server can.
+A daily job calls `/api/health` so that a free Supabase project is not paused for inactivity.
+
+### Backups
+
+**Settings > Download backup** saves all records as JSON (uploaded files are not included). To restore into the database in `DATABASE_URL`, replacing what is there:
+
+```bash
+npm run db:restore -- adnexa-backup.json --replace-everything
+```

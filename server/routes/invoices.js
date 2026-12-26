@@ -13,8 +13,8 @@ import {
 } from '../financials.js';
 import { paginateList } from '../pagination.js';
 
-function getBusinessSnapshot(agencyId) {
-  const s = db.prepare('SELECT * FROM business_settings WHERE agency_id = ?').get(agencyId);
+async function getBusinessSnapshot(agencyId) {
+  const s = await db.prepare('SELECT * FROM business_settings WHERE agency_id = ?').get(agencyId);
   if (!s) return {};
   return {
     business_name: s.business_name,
@@ -66,20 +66,20 @@ function hydrateInvoice(row) {
 
 export function registerInvoiceRoutes(app, requireAuth) {
   // Peek next sequential invoice number
-  app.get('/api/invoices/next-number', requireAuth, (req, res) => {
+  app.get('/api/invoices/next-number', requireAuth, async (req, res) => {
     const issueDate = String(req.query.issue_date || todayISO());
-    const info = peekNextInvoiceNumber(req.user.agency_id, issueDate);
+    const info = await peekNextInvoiceNumber(req.user.agency_id, issueDate);
     res.json(info);
   });
 
   // List invoices
-  app.get('/api/invoices', requireAuth, (req, res) => {
+  app.get('/api/invoices', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
-    refreshOverdueInvoices(agencyId);
+    await refreshOverdueInvoices(agencyId);
 
     const { status = '', client_id = '', project_id = '', search = '' } = req.query;
 
-    const rows = db
+    const rows = await db
       .prepare(
         `SELECT i.*,
            p.name AS project_name,
@@ -120,11 +120,11 @@ export function registerInvoiceRoutes(app, requireAuth) {
   });
 
   // Get single invoice with line items & payments
-  app.get('/api/invoices/:id', requireAuth, (req, res) => {
+  app.get('/api/invoices/:id', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
-    refreshOverdueInvoices(agencyId);
+    await refreshOverdueInvoices(agencyId);
 
-    const row = db
+    const row = await db
       .prepare(
         `SELECT i.*, p.name AS project_name, p.project_code, c.client_code
          FROM invoices i
@@ -138,11 +138,11 @@ export function registerInvoiceRoutes(app, requireAuth) {
       return res.status(404).json({ error: 'Invoice not found' });
     }
 
-    const items = db
+    const items = await db
       .prepare('SELECT * FROM invoice_items WHERE invoice_id = ? ORDER BY sort_order ASC')
       .all(row.id);
 
-    const payments = db
+    const payments = await db
       .prepare('SELECT * FROM payments WHERE invoice_id = ? AND agency_id = ? ORDER BY payment_date DESC, created_at DESC')
       .all(row.id, agencyId);
 
@@ -156,7 +156,7 @@ export function registerInvoiceRoutes(app, requireAuth) {
   });
 
   // Create invoice (Draft OR Finalize immediately as Sent — NEVER auto-Paid!)
-  app.post('/api/invoices', requireAuth, (req, res) => {
+  app.post('/api/invoices', requireAuth, async (req, res) => {
     try {
       const agencyId = req.user.agency_id;
       const body = req.body || {};
@@ -193,7 +193,7 @@ export function registerInvoiceRoutes(app, requireAuth) {
         return res.status(400).json({ error: 'Line item descriptions cannot be empty.' });
       }
 
-      const client = db
+      const client = await db
         .prepare('SELECT * FROM clients WHERE id = ? AND agency_id = ?')
         .get(client_id, agencyId);
       if (!client) {
@@ -201,7 +201,7 @@ export function registerInvoiceRoutes(app, requireAuth) {
       }
 
       if (project_id) {
-        const proj = db
+        const proj = await db
           .prepare('SELECT id FROM projects WHERE id = ? AND agency_id = ?')
           .get(project_id, agencyId);
         if (!proj) {
@@ -209,7 +209,7 @@ export function registerInvoiceRoutes(app, requireAuth) {
         }
       }
 
-      const settings = db
+      const settings = await db
         .prepare('SELECT * FROM business_settings WHERE agency_id = ?')
         .get(agencyId);
 
@@ -229,14 +229,14 @@ export function registerInvoiceRoutes(app, requireAuth) {
       const resolvedDue =
         due_date ||
         (() => {
-          const d = new Date(`${resolvedIssue}T00:00:00`);
-          d.setDate(d.getDate() + 14);
+          const d = new Date(`${resolvedIssue}T00:00:00Z`);
+          d.setUTCDate(d.getUTCDate() + 14);
           return d.toISOString().slice(0, 10);
         })();
 
-      const created = withTransaction(() => {
+      const created = await withTransaction(async () => {
         const id = crypto.randomUUID();
-        const businessSnap = getBusinessSnapshot(agencyId);
+        const businessSnap = await getBusinessSnapshot(agencyId);
 
         let invoiceNumber;
         let fyLabel;
@@ -245,7 +245,7 @@ export function registerInvoiceRoutes(app, requireAuth) {
         let finalizedAt = null;
 
         if (finalize) {
-          const allocated = allocateNextInvoiceNumber(agencyId, resolvedIssue);
+          const allocated = await allocateNextInvoiceNumber(agencyId, resolvedIssue);
           invoiceNumber = allocated.invoiceNumber;
           fyLabel = allocated.fyLabel;
           seqNum = allocated.sequenceNumber;
@@ -256,7 +256,7 @@ export function registerInvoiceRoutes(app, requireAuth) {
           invoiceNumber = `DRAFT-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
         }
 
-        db.prepare(
+        await db.prepare(
           `INSERT INTO invoices (
              id, agency_id, invoice_number, fy_label, sequence_number,
              issue_date, due_date, client_id, project_id,
@@ -309,7 +309,7 @@ export function registerInvoiceRoutes(app, requireAuth) {
            VALUES (?, ?, ?, ?, ?, ?, ?)`
         );
         for (const item of totals.items) {
-          insertItem.run(
+          await insertItem.run(
             crypto.randomUUID(),
             id,
             item.description,
@@ -320,7 +320,7 @@ export function registerInvoiceRoutes(app, requireAuth) {
           );
         }
 
-        logActivity(
+        await logActivity(
           agencyId,
           req.user.id,
           'invoice',
@@ -333,7 +333,7 @@ export function registerInvoiceRoutes(app, requireAuth) {
         return id;
       });
 
-      const row = db
+      const row = await db
         .prepare(
           `SELECT i.*, p.name AS project_name, p.project_code, c.client_code
            FROM invoices i
@@ -342,7 +342,7 @@ export function registerInvoiceRoutes(app, requireAuth) {
            WHERE i.id = ?`
         )
         .get(created);
-      const savedItems = db
+      const savedItems = await db
         .prepare('SELECT * FROM invoice_items WHERE invoice_id = ? ORDER BY sort_order ASC')
         .all(created);
 
@@ -354,10 +354,10 @@ export function registerInvoiceRoutes(app, requireAuth) {
   });
 
   // Update DRAFT invoice only (finalized invoices are locked to protect sequential numbers & financial history)
-  app.put('/api/invoices/:id', requireAuth, (req, res) => {
+  app.put('/api/invoices/:id', requireAuth, async (req, res) => {
     try {
       const agencyId = req.user.agency_id;
-      const existing = db
+      const existing = await db
         .prepare('SELECT * FROM invoices WHERE id = ? AND agency_id = ?')
         .get(req.params.id, agencyId);
 
@@ -372,7 +372,7 @@ export function registerInvoiceRoutes(app, requireAuth) {
 
       const body = req.body || {};
       const clientId = body.client_id || existing.client_id;
-      const client = db
+      const client = await db
         .prepare('SELECT * FROM clients WHERE id = ? AND agency_id = ?')
         .get(clientId, agencyId);
       if (!client) {
@@ -381,13 +381,13 @@ export function registerInvoiceRoutes(app, requireAuth) {
 
       const items = Array.isArray(body.items)
         ? body.items.filter((i) => String(i.description || '').trim().length > 0)
-        : db.prepare('SELECT * FROM invoice_items WHERE invoice_id = ? ORDER BY sort_order ASC').all(existing.id);
+        : await db.prepare('SELECT * FROM invoice_items WHERE invoice_id = ? ORDER BY sort_order ASC').all(existing.id);
 
       if (items.length === 0) {
         return res.status(400).json({ error: 'Invoice must have at least one line item.' });
       }
 
-      const settings = db
+      const settings = await db
         .prepare('SELECT * FROM business_settings WHERE agency_id = ?')
         .get(agencyId);
 
@@ -406,7 +406,7 @@ export function registerInvoiceRoutes(app, requireAuth) {
       const resolvedDue = body.due_date ?? existing.due_date;
       const shouldFinalize = Boolean(body.finalize);
 
-      withTransaction(() => {
+      await withTransaction(async () => {
         let invoiceNumber = existing.invoice_number;
         let fyLabel = existing.fy_label;
         let seqNum = existing.sequence_number;
@@ -414,7 +414,7 @@ export function registerInvoiceRoutes(app, requireAuth) {
         let finalizedAt = null;
 
         if (shouldFinalize) {
-          const allocated = allocateNextInvoiceNumber(agencyId, resolvedIssue);
+          const allocated = await allocateNextInvoiceNumber(agencyId, resolvedIssue);
           invoiceNumber = allocated.invoiceNumber;
           fyLabel = allocated.fyLabel;
           seqNum = allocated.sequenceNumber;
@@ -422,9 +422,9 @@ export function registerInvoiceRoutes(app, requireAuth) {
           finalizedAt = new Date().toISOString();
         }
 
-        const businessSnap = getBusinessSnapshot(agencyId);
+        const businessSnap = await getBusinessSnapshot(agencyId);
 
-        db.prepare(
+        await db.prepare(
           `UPDATE invoices SET
              invoice_number = ?, fy_label = ?, sequence_number = ?,
              issue_date = ?, due_date = ?, client_id = ?, project_id = ?,
@@ -434,7 +434,7 @@ export function registerInvoiceRoutes(app, requireAuth) {
              subtotal = ?, discount_type = ?, discount_value = ?, discount_amount = ?,
              tax_enabled = ?, tax_mode = ?, tax_rate = ?, cgst_amount = ?, sgst_amount = ?, igst_amount = ?, tax_amount = ?,
              grand_total = ?, balance_due = ?, status = ?, payment_terms = ?, notes = ?,
-             finalized_at = ?, updated_at = datetime('now')
+             finalized_at = ?, updated_at = adnexa_now()
            WHERE id = ? AND agency_id = ?`
         ).run(
           invoiceNumber,
@@ -473,13 +473,13 @@ export function registerInvoiceRoutes(app, requireAuth) {
           agencyId
         );
 
-        db.prepare('DELETE FROM invoice_items WHERE invoice_id = ?').run(existing.id);
+        await db.prepare('DELETE FROM invoice_items WHERE invoice_id = ?').run(existing.id);
         const insertItem = db.prepare(
           `INSERT INTO invoice_items (id, invoice_id, description, quantity, unit_price, line_total, sort_order)
            VALUES (?, ?, ?, ?, ?, ?, ?)`
         );
         for (const item of totals.items) {
-          insertItem.run(
+          await insertItem.run(
             crypto.randomUUID(),
             existing.id,
             item.description,
@@ -490,7 +490,7 @@ export function registerInvoiceRoutes(app, requireAuth) {
           );
         }
 
-        logActivity(
+        await logActivity(
           agencyId,
           req.user.id,
           'invoice',
@@ -501,7 +501,7 @@ export function registerInvoiceRoutes(app, requireAuth) {
         );
       });
 
-      const updated = db
+      const updated = await db
         .prepare(
           `SELECT i.*, p.name AS project_name, p.project_code, c.client_code
            FROM invoices i
@@ -510,7 +510,7 @@ export function registerInvoiceRoutes(app, requireAuth) {
            WHERE i.id = ?`
         )
         .get(existing.id);
-      const savedItems = db
+      const savedItems = await db
         .prepare('SELECT * FROM invoice_items WHERE invoice_id = ? ORDER BY sort_order ASC')
         .all(existing.id);
 
@@ -522,9 +522,9 @@ export function registerInvoiceRoutes(app, requireAuth) {
   });
 
   // Finalize a Draft invoice (locks sequential invoice number and snapshots client/business info)
-  app.post('/api/invoices/:id/finalize', requireAuth, (req, res) => {
+  app.post('/api/invoices/:id/finalize', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
-    const existing = db
+    const existing = await db
       .prepare('SELECT * FROM invoices WHERE id = ? AND agency_id = ?')
       .get(req.params.id, agencyId);
     if (!existing) return res.status(404).json({ error: 'Invoice not found' });
@@ -532,19 +532,19 @@ export function registerInvoiceRoutes(app, requireAuth) {
       return res.status(409).json({ error: 'Invoice is already finalized.' });
     }
 
-    const updated = withTransaction(() => {
-      const allocated = allocateNextInvoiceNumber(agencyId, existing.issue_date);
-      const client = db.prepare('SELECT * FROM clients WHERE id = ?').get(existing.client_id);
-      const businessSnap = getBusinessSnapshot(agencyId);
+    const updated = await withTransaction(async () => {
+      const allocated = await allocateNextInvoiceNumber(agencyId, existing.issue_date);
+      const client = await db.prepare('SELECT * FROM clients WHERE id = ?').get(existing.client_id);
+      const businessSnap = await getBusinessSnapshot(agencyId);
       const nextStatus = existing.due_date < todayISO() ? 'Overdue' : 'Sent';
 
-      db.prepare(
+      await db.prepare(
         `UPDATE invoices SET
            invoice_number = ?, fy_label = ?, sequence_number = ?,
-           status = ?, finalized_at = datetime('now'),
+           status = ?, finalized_at = adnexa_now(),
            client_name_snapshot = COALESCE(NULLIF(client_name_snapshot, ''), ?),
            business_snapshot_json = ?,
-           updated_at = datetime('now')
+           updated_at = adnexa_now()
          WHERE id = ? AND agency_id = ?`
       ).run(
         allocated.invoiceNumber,
@@ -557,7 +557,7 @@ export function registerInvoiceRoutes(app, requireAuth) {
         agencyId
       );
 
-      logActivity(
+      await logActivity(
         agencyId,
         req.user.id,
         'invoice',
@@ -567,16 +567,16 @@ export function registerInvoiceRoutes(app, requireAuth) {
         { invoice_id: existing.id, client_id: existing.client_id, project_id: existing.project_id }
       );
 
-      return db.prepare('SELECT * FROM invoices WHERE id = ?').get(existing.id);
+      return await db.prepare('SELECT * FROM invoices WHERE id = ?').get(existing.id);
     });
 
     res.json({ invoice: hydrateInvoice(updated) });
   });
 
   // Cancel an invoice (preserves locked invoice number forever so it is NEVER reused!)
-  app.post('/api/invoices/:id/cancel', requireAuth, (req, res) => {
+  app.post('/api/invoices/:id/cancel', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
-    const existing = db
+    const existing = await db
       .prepare('SELECT * FROM invoices WHERE id = ? AND agency_id = ?')
       .get(req.params.id, agencyId);
     if (!existing) return res.status(404).json({ error: 'Invoice not found' });
@@ -589,12 +589,12 @@ export function registerInvoiceRoutes(app, requireAuth) {
       });
     }
 
-    db.prepare(
-      `UPDATE invoices SET status = 'Cancelled', balance_due = 0, updated_at = datetime('now')
+    await db.prepare(
+      `UPDATE invoices SET status = 'Cancelled', balance_due = 0, updated_at = adnexa_now()
        WHERE id = ? AND agency_id = ?`
     ).run(existing.id, agencyId);
 
-    logActivity(
+    await logActivity(
       agencyId,
       req.user.id,
       'invoice',
@@ -604,14 +604,14 @@ export function registerInvoiceRoutes(app, requireAuth) {
       { invoice_id: existing.id, client_id: existing.client_id }
     );
 
-    const updated = db.prepare('SELECT * FROM invoices WHERE id = ?').get(existing.id);
+    const updated = await db.prepare('SELECT * FROM invoices WHERE id = ?').get(existing.id);
     res.json({ invoice: hydrateInvoice(updated) });
   });
 
   // Delete invoice: ONLY Draft invoices can be deleted (finalized numbers are locked & never reused)
-  app.delete('/api/invoices/:id', requireAuth, (req, res) => {
+  app.delete('/api/invoices/:id', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
-    const existing = db
+    const existing = await db
       .prepare('SELECT * FROM invoices WHERE id = ? AND agency_id = ?')
       .get(req.params.id, agencyId);
     if (!existing) return res.status(404).json({ error: 'Invoice not found' });
@@ -621,8 +621,8 @@ export function registerInvoiceRoutes(app, requireAuth) {
       });
     }
 
-    db.prepare('DELETE FROM invoices WHERE id = ? AND agency_id = ?').run(existing.id, agencyId);
-    logActivity(agencyId, req.user.id, 'invoice', existing.id, 'deleted', `Deleted draft invoice ${existing.invoice_number}`);
+    await db.prepare('DELETE FROM invoices WHERE id = ? AND agency_id = ?').run(existing.id, agencyId);
+    await logActivity(agencyId, req.user.id, 'invoice', existing.id, 'deleted', `Deleted draft invoice ${existing.invoice_number}`);
     res.json({ ok: true });
   });
 }

@@ -1,14 +1,14 @@
 import crypto from 'node:crypto';
-import { db } from '../db.js';
+import { db, withTransaction } from '../db.js';
 import { generateNextCode, isValidISODate, logActivity, round2, todayISO } from '../financials.js';
 import { paginateList } from '../pagination.js';
 
 export function registerExpenseRoutes(app, requireAuth) {
-  app.get('/api/expenses', requireAuth, (req, res) => {
+  app.get('/api/expenses', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
     const { search = '', category = '', method = '', project_id = '', start_date = '', end_date = '', recurring = '' } = req.query;
 
-    const rows = db
+    const rows = await db
       .prepare(
         `SELECT e.*, p.name AS project_name, p.project_code
          FROM expenses e
@@ -76,7 +76,7 @@ export function registerExpenseRoutes(app, requireAuth) {
     });
   });
 
-  app.post('/api/expenses', requireAuth, (req, res) => {
+  app.post('/api/expenses', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
     const {
       title,
@@ -107,9 +107,10 @@ export function registerExpenseRoutes(app, requireAuth) {
     }
 
     const id = crypto.randomUUID();
-    const expenseCode = generateNextCode('expenses', 'expense_code', 'EXP', agencyId, 4);
+    await withTransaction(async () => {
+    const expenseCode = await generateNextCode('expenses', 'expense_code', 'EXP', agencyId, 4);
 
-    db.prepare(
+    await db.prepare(
       `INSERT INTO expenses (
          id, agency_id, expense_code, title, category, amount, expense_date,
          payment_method, vendor, description, receipt_url, project_id,
@@ -132,7 +133,7 @@ export function registerExpenseRoutes(app, requireAuth) {
       is_recurring ? recurring_interval || 'Monthly' : ''
     );
 
-    logActivity(
+    await logActivity(
       agencyId,
       req.user.id,
       'expense',
@@ -141,16 +142,17 @@ export function registerExpenseRoutes(app, requireAuth) {
       `Added expense "${cleanTitle}" (₹${numAmount.toLocaleString('en-IN')})`,
       { expense_id: id, project_id, category, amount: numAmount }
     );
+    });
 
-    const created = db.prepare('SELECT * FROM expenses WHERE id = ?').get(id);
+    const created = await db.prepare('SELECT * FROM expenses WHERE id = ?').get(id);
     res.status(201).json({
       expense: { ...created, is_recurring: Boolean(created.is_recurring), amount: round2(created.amount) },
     });
   });
 
-  app.put('/api/expenses/:id', requireAuth, (req, res) => {
+  app.put('/api/expenses/:id', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
-    const existing = db
+    const existing = await db
       .prepare('SELECT * FROM expenses WHERE id = ? AND agency_id = ?')
       .get(req.params.id, agencyId);
     if (!existing) {
@@ -166,11 +168,11 @@ export function registerExpenseRoutes(app, requireAuth) {
 
     const isRec = body.is_recurring !== undefined ? (body.is_recurring ? 1 : 0) : existing.is_recurring;
 
-    db.prepare(
+    await db.prepare(
       `UPDATE expenses SET
          title = ?, category = ?, amount = ?, expense_date = ?, payment_method = ?,
          vendor = ?, description = ?, receipt_url = ?, project_id = ?,
-         is_recurring = ?, recurring_interval = ?, updated_at = datetime('now')
+         is_recurring = ?, recurring_interval = ?, updated_at = adnexa_now()
        WHERE id = ? AND agency_id = ?`
     ).run(
       title,
@@ -188,22 +190,22 @@ export function registerExpenseRoutes(app, requireAuth) {
       agencyId
     );
 
-    const updated = db.prepare('SELECT * FROM expenses WHERE id = ?').get(existing.id);
+    const updated = await db.prepare('SELECT * FROM expenses WHERE id = ?').get(existing.id);
     res.json({
       expense: { ...updated, is_recurring: Boolean(updated.is_recurring), amount: round2(updated.amount) },
     });
   });
 
-  app.delete('/api/expenses/:id', requireAuth, (req, res) => {
+  app.delete('/api/expenses/:id', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
-    const existing = db
+    const existing = await db
       .prepare('SELECT * FROM expenses WHERE id = ? AND agency_id = ?')
       .get(req.params.id, agencyId);
     if (!existing) {
       return res.status(404).json({ error: 'Expense not found' });
     }
-    db.prepare('DELETE FROM expenses WHERE id = ? AND agency_id = ?').run(existing.id, agencyId);
-    logActivity(agencyId, req.user.id, 'expense', existing.id, 'deleted', `Deleted expense "${existing.title}"`);
+    await db.prepare('DELETE FROM expenses WHERE id = ? AND agency_id = ?').run(existing.id, agencyId);
+    await logActivity(agencyId, req.user.id, 'expense', existing.id, 'deleted', `Deleted expense "${existing.title}"`);
     res.json({ ok: true });
   });
 }

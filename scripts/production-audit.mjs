@@ -1,27 +1,22 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { spawn } from 'node:child_process';
 import { jsPDF } from 'jspdf';
+import { isolateDatabase } from './test-db.mjs';
 import autoTableMod from 'jspdf-autotable';
 const autoTable = typeof autoTableMod === 'function' ? autoTableMod : autoTableMod.default;
 
 process.env.ADNEXA_SILENT_LOGS = '1';
-process.env.ADNEXA_DISABLE_BACKUP_TIMER = '1';
 
-const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'adnexa-audit-'));
-const dbFile = path.join(tempDir, 'audit.db');
-process.env.ADNEXA_DATA_DIR = tempDir;
-process.env.ADNEXA_DB_PATH = dbFile;
-process.env.ADNEXA_BACKUP_DIR = path.join(tempDir, 'backups');
+const tempDir = isolateDatabase('audit');
 
 const { createApp } = await import('../server/index.js');
 const { db, withTransaction } = await import('../server/db.js');
 const { createSession, hashPassword, resetLoginRateLimiter } = await import('../server/auth.js');
-const { restoreBackupToPath, verifySqliteIntegrity } = await import('../server/backup.js');
+const { restoreBackup } = await import('../server/backup.js');
 
 const app = createApp();
 const server = await new Promise((resolve) => {
@@ -126,7 +121,7 @@ try {
   }
 
   // =========================================================================
-  // AREA 2: Database indexes & EXPLAIN QUERY PLAN verification
+  // AREA 2: Database indexes & EXPLAIN verification
   // =========================================================================
   {
     const agencyId = login.data.user.agency_id;
@@ -144,9 +139,13 @@ try {
     const plans = {};
     let allIndexed = true;
     for (const [name, sql, params] of queries) {
-      const rows = db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params);
-      const detail = rows.map((r) => r.detail).join(' | ');
-      const usesIndex = /USING (COVERING )?INDEX|SEARCH/i.test(detail);
+      // Test tables are tiny, so ask what the planner would do if a full scan were not cheap
+      const rows = await withTransaction(async () => {
+        await db.exec('SET LOCAL enable_seqscan = off');
+        return db.prepare(`EXPLAIN ${sql}`).all(...params);
+      });
+      const detail = rows.map((r) => r['QUERY PLAN']).join(' | ');
+      const usesIndex = /Index/.test(detail) && !/Seq Scan/.test(detail);
       if (!usesIndex) allIndexed = false;
       plans[name] = { usesIndex, detail };
     }
@@ -158,11 +157,11 @@ try {
   // AREA 3: Atomic financial transactions & rollback behavior
   // =========================================================================
   {
-    const beforeClients = db.prepare('SELECT COUNT(*) AS c FROM clients').get().c;
+    const beforeClients = (await db.prepare('SELECT COUNT(*) AS c FROM clients').get()).c;
     let rolledBack = false;
     try {
-      withTransaction(() => {
-        db.prepare(
+      await withTransaction(async () => {
+        await db.prepare(
           "INSERT INTO clients (id, agency_id, client_code, full_name) VALUES (?, ?, 'CL-RB1', 'Rollback Test')"
         ).run(crypto.randomUUID(), login.data.user.agency_id);
         throw new Error('Simulated crash mid-transaction');
@@ -170,7 +169,7 @@ try {
     } catch {
       rolledBack = true;
     }
-    const afterClients = db.prepare('SELECT COUNT(*) AS c FROM clients').get().c;
+    const afterClients = (await db.prepare('SELECT COUNT(*) AS c FROM clients').get()).c;
     assert.equal(rolledBack, true);
     assert.equal(afterClients, beforeClients, 'Failed transaction must completely roll back');
     audit.areas.atomicRollback = { pass: true, rowsBefore: beforeClients, rowsAfter: afterClients };
@@ -297,30 +296,35 @@ try {
   // AREA 6: Automated DB backup & restoration test
   // =========================================================================
   {
-    const backupRes = await req('POST', '/api/backups', { label: 'audit' });
-    assert.equal(backupRes.status, 201);
-    const meta = backupRes.data.backup;
+    const { data: backup, status } = await req('GET', '/api/backup');
+    assert.equal(status, 200);
+    assert.equal(backup.tables.clients.length, 35);
+    assert.equal(backup.tables.invoices.length, 60);
+    assert.equal(backup.tables.sessions, undefined, 'Sign-in tokens must not leave in a backup');
 
-    const verifyRes = await req('POST', '/api/backups/verify', { filename: meta.filename });
-    assert.equal(verifyRes.status, 200);
-    assert.equal(verifyRes.data.ok, true);
-    assert.equal(verifyRes.data.checksumMatch, true);
+    const invoicesBefore = (await req('GET', '/api/invoices?limit=200')).data;
+    const nextBefore = (await req('GET', '/api/invoices/next-number?issue_date=2026-05-01')).data;
 
-    // Restore onto a brand-new simulated target path (simulating disaster recovery)
-    const restoredPath = path.join(tempDir, 'restored-dr.db');
-    fs.writeFileSync(restoredPath, 'CORRUPTED DATA');
-    const restoredCheck = restoreBackupToPath(meta.path, restoredPath);
-    assert.equal(restoredCheck.ok, true);
-    assert.equal(restoredCheck.counts.clients, 35);
-    assert.equal(restoredCheck.counts.invoices, 60);
+    // Lose everything that matters, then bring it back
+    await db.prepare('DELETE FROM payments').run();
+    await db.prepare('DELETE FROM invoices').run();
+    await db.prepare('DELETE FROM invoice_sequences').run();
+    const counts = await restoreBackup(JSON.parse(JSON.stringify(backup)));
+    assert.equal(counts.invoices, 60);
 
-    audit.areas.backupAndRestore = {
-      pass: true,
-      backupSizeBytes: meta.size_bytes,
-      sha256Verified: verifyRes.data.checksumMatch,
-      disasterRestoreIntegrity: restoredCheck.detail,
-      restoredCounts: restoredCheck.counts,
-    };
+    // Restoring replaces the profile, which signs everyone out
+    const again = await req('POST', '/api/auth/login', { username: 'adnexa.studio', password: 'startup@1' }, {}, '');
+    token = again.data.token;
+    assert.deepEqual((await req('GET', '/api/invoices?limit=200')).data, invoicesBefore);
+    assert.deepEqual((await req('GET', '/api/invoices/next-number?issue_date=2026-05-01')).data, nextBefore);
+
+    // A damaged backup must change nothing
+    const broken = structuredClone(backup);
+    broken.tables.payments.push({ ...broken.tables.payments[0], id: 'x', payment_code: 'X', invoice_id: 'missing' });
+    await assert.rejects(restoreBackup(broken));
+    assert.equal((await req('GET', '/api/invoices?limit=200')).data.pagination.total, 60);
+
+    audit.areas.backupAndRestore = { pass: true, restoredCounts: counts, damagedBackupRejected: true };
   }
 
   // =========================================================================
@@ -329,7 +333,7 @@ try {
   {
     // Unauthenticated access blocked across API & /uploads
     const unauthClients = await req('GET', '/api/clients', undefined, {}, '');
-    const unauthBackups = await req('GET', '/api/backups', undefined, {}, '');
+    const unauthBackups = await req('GET', '/api/backup', undefined, {}, '');
     const unauthUpload = await req('GET', '/uploads/nonexistent.png', undefined, {}, '');
     assert.equal(unauthClients.status, 401);
     assert.equal(unauthBackups.status, 401);
@@ -357,17 +361,15 @@ try {
     const authFileGet = await req('GET', goodUp.data.url, undefined, {}, token);
     assert.equal(unauthFileGet.status, 401, 'Uploaded file must require authentication');
     assert.equal(authFileGet.status, 200, 'Authenticated user can fetch uploaded file');
-    // Cleanup uploaded test file
-    const uploadedDiskPath = path.resolve(process.cwd(), 'uploads', path.basename(goodUp.data.url));
-    if (fs.existsSync(uploadedDiskPath)) fs.rmSync(uploadedDiskPath, { force: true });
+    assert.equal(authFileGet.headers.get('content-type'), 'image/png');
 
     // Cross-agency data isolation
     const agencyBId = crypto.randomUUID();
     const userBId = crypto.randomUUID();
-    db.prepare(
+    await db.prepare(
       "INSERT INTO profiles (id, agency_id, email, password_hash, full_name, role) VALUES (?, ?, 'agency.b@test', ?, 'Agency B', 'owner')"
     ).run(userBId, agencyBId, hashPassword('otherpass'));
-    const sessionB = createSession(userBId, agencyBId);
+    const sessionB = await createSession(userBId, agencyBId);
 
     const bClients = await req('GET', '/api/clients', undefined, {}, sessionB.token);
     const bInvoices = await req('GET', '/api/invoices', undefined, {}, sessionB.token);
@@ -380,13 +382,15 @@ try {
       {},
       sessionB.token
     );
+    const bFile = await req('GET', goodUp.data.url, undefined, {}, sessionB.token);
+    assert.equal(bFile.status, 404);
     assert.equal(bClients.data.clients.length, 0);
     assert.equal(bInvoices.data.invoices.length, 0);
     assert.equal(bCrossInv.status, 404);
     assert.equal(bCrossPay.status, 404);
 
     // Brute-force login rate limiter check
-    resetLoginRateLimiter();
+    await resetLoginRateLimiter();
     let got429 = false;
     for (let i = 0; i < 17; i++) {
       const r = await req('POST', '/api/auth/login', { username: 'adnexa.studio', password: 'wrong' }, {}, '');
@@ -397,7 +401,7 @@ try {
       }
     }
     assert.equal(got429, true, 'Login rate limiter must return 429 after repeated failures');
-    resetLoginRateLimiter();
+    await resetLoginRateLimiter();
 
     audit.areas.authAndSecurity = {
       pass: true,
@@ -425,7 +429,7 @@ try {
       assert.equal(sr.data.clients.length, 0);
     }
     // Verify clients table completely intact
-    assert.equal(db.prepare('SELECT COUNT(*) AS c FROM clients').get().c, 35);
+    assert.equal((await db.prepare('SELECT COUNT(*) AS c FROM clients').get()).c, 35);
 
     const badPayAmt = await req('POST', '/api/payments', { invoice_id: 'x', amount: -100 });
     const nanExp = await req('POST', '/api/expenses', { title: 'Bad', amount: 'NaN' });
@@ -534,18 +538,16 @@ try {
   {
     const restartDir = path.join(tempDir, 'restart-test');
     fs.mkdirSync(restartDir, { recursive: true });
-    const restartDbPath = path.join(restartDir, 'restart.db');
     const restartPort = 4198;
 
     const spawnServer = () =>
       new Promise((resolve, reject) => {
-        const child = spawn(process.execPath, ['--experimental-sqlite', 'server/index.js'], {
+        const child = spawn(process.execPath, ['server/index.js'], {
           env: {
             ...process.env,
             PORT: String(restartPort),
             ADNEXA_DATA_DIR: restartDir,
-            ADNEXA_DB_PATH: restartDbPath,
-            ADNEXA_DISABLE_BACKUP_TIMER: '1',
+            DATABASE_URL: '',
             ADNEXA_SILENT_LOGS: '1',
           },
           stdio: ['ignore', 'pipe', 'pipe'],
@@ -637,15 +639,10 @@ try {
       await new Promise((r) => proc2.once('exit', r));
     }
 
-    const postCrashIntegrity = verifySqliteIntegrity(restartDbPath);
-    assert.equal(postCrashIntegrity.ok, true);
-
     audit.areas.crashAndRestartRecovery = {
       pass: true,
       sessionSurvivedRestart: true,
       sequenceResumedCleanly: '001 -> SIGKILL -> 002',
-      postCrashIntegrity: postCrashIntegrity.detail,
-      preservedCounts: postCrashIntegrity.counts,
     };
   }
 
@@ -653,7 +650,7 @@ try {
 } finally {
   server.close();
   try {
-    db.close();
+    await db.close();
   } catch {}
   try {
     fs.rmSync(tempDir, { recursive: true, force: true });

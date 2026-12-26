@@ -1,17 +1,17 @@
 import crypto from 'node:crypto';
-import { db } from '../db.js';
+import { db, withTransaction } from '../db.js';
 import { generateNextCode, logActivity, refreshOverdueInvoices, round2 } from '../financials.js';
 import { paginateList } from '../pagination.js';
 
 export function registerClientRoutes(app, requireAuth) {
   // List all clients with calculated financial aggregates (LTV, billed, paid, outstanding, projects count)
-  app.get('/api/clients', requireAuth, (req, res) => {
+  app.get('/api/clients', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
-    refreshOverdueInvoices(agencyId);
+    await refreshOverdueInvoices(agencyId);
 
     const { search = '', type = '' } = req.query;
 
-    const rows = db
+    const rows = await db
       .prepare(
         `WITH proj_agg AS (
            SELECT
@@ -88,11 +88,11 @@ export function registerClientRoutes(app, requireAuth) {
   });
 
   // Get single client with full history (projects, invoices, payments, activity)
-  app.get('/api/clients/:id', requireAuth, (req, res) => {
+  app.get('/api/clients/:id', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
-    refreshOverdueInvoices(agencyId);
+    await refreshOverdueInvoices(agencyId);
 
-    const client = db
+    const client = await db
       .prepare('SELECT * FROM clients WHERE id = ? AND agency_id = ?')
       .get(req.params.id, agencyId);
 
@@ -100,7 +100,7 @@ export function registerClientRoutes(app, requireAuth) {
       return res.status(404).json({ error: 'Client not found' });
     }
 
-    const projects = db
+    const projects = await db
       .prepare(
         `SELECT p.*,
            (SELECT COALESCE(SUM(e.amount), 0) FROM expenses e WHERE e.project_id = p.id AND e.agency_id = p.agency_id) AS total_expenses
@@ -110,7 +110,7 @@ export function registerClientRoutes(app, requireAuth) {
       )
       .all(client.id, agencyId);
 
-    const invoices = db
+    const invoices = await db
       .prepare(
         `SELECT i.*, p.name AS project_name
          FROM invoices i
@@ -120,7 +120,7 @@ export function registerClientRoutes(app, requireAuth) {
       )
       .all(client.id, agencyId);
 
-    const payments = db
+    const payments = await db
       .prepare(
         `SELECT pay.*, i.invoice_number, p.name AS project_name
          FROM payments pay
@@ -136,13 +136,13 @@ export function registerClientRoutes(app, requireAuth) {
     const totalPaid = round2(payments.reduce((s, p) => s + Number(p.amount), 0));
     const outstandingBalance = round2(finalizedInvoices.reduce((s, i) => s + Number(i.balance_due), 0));
 
-    const activity = db
+    const activity = await db
       .prepare(
         `SELECT * FROM activity_logs
          WHERE agency_id = ?
            AND (
              (entity_type = 'client' AND entity_id = ?)
-             OR metadata_json LIKE ?
+             OR metadata_json ILIKE ?
            )
          ORDER BY created_at DESC
          LIMIT 30`
@@ -171,7 +171,7 @@ export function registerClientRoutes(app, requireAuth) {
   });
 
   // Create client with duplicate prevention
-  app.post('/api/clients', requireAuth, (req, res) => {
+  app.post('/api/clients', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
     const {
       full_name,
@@ -199,7 +199,7 @@ export function registerClientRoutes(app, requireAuth) {
 
     // Duplicate prevention checks
     if (cleanEmail) {
-      const dupEmail = db
+      const dupEmail = await db
         .prepare('SELECT id, full_name, company_name FROM clients WHERE agency_id = ? AND lower(email) = ?')
         .get(agencyId, cleanEmail);
       if (dupEmail) {
@@ -213,7 +213,7 @@ export function registerClientRoutes(app, requireAuth) {
     if (!force && cleanPhone) {
       const digits = cleanPhone.replace(/\D/g, '');
       if (digits.length >= 7) {
-        const allClients = db
+        const allClients = await db
           .prepare("SELECT id, full_name, company_name, phone FROM clients WHERE agency_id = ? AND phone <> ''")
           .all(agencyId);
         const dupPhone = allClients.find((c) => c.phone.replace(/\D/g, '') === digits);
@@ -227,7 +227,7 @@ export function registerClientRoutes(app, requireAuth) {
     }
 
     if (!force && cleanCompany) {
-      const dupNameCompany = db
+      const dupNameCompany = await db
         .prepare(
           'SELECT id, full_name, company_name FROM clients WHERE agency_id = ? AND lower(full_name) = ? AND lower(company_name) = ?'
         )
@@ -241,9 +241,10 @@ export function registerClientRoutes(app, requireAuth) {
     }
 
     const id = crypto.randomUUID();
-    const clientCode = generateNextCode('clients', 'client_code', 'CL', agencyId, 3);
+    await withTransaction(async () => {
+    const clientCode = await generateNextCode('clients', 'client_code', 'CL', agencyId, 3);
 
-    db.prepare(
+    await db.prepare(
       `INSERT INTO clients (
          id, agency_id, client_code, full_name, company_name, email, phone,
          website, instagram, billing_address, state, gstin, client_type, notes
@@ -265,19 +266,20 @@ export function registerClientRoutes(app, requireAuth) {
       String(notes || '').trim()
     );
 
-    logActivity(agencyId, req.user.id, 'client', id, 'created', `Added client ${cleanCompany || cleanName}`, {
+    await logActivity(agencyId, req.user.id, 'client', id, 'created', `Added client ${cleanCompany || cleanName}`, {
       client_id: id,
       client_code: clientCode,
     });
+    });
 
-    const created = db.prepare('SELECT * FROM clients WHERE id = ?').get(id);
+    const created = await db.prepare('SELECT * FROM clients WHERE id = ?').get(id);
     res.status(201).json({ client: { ...created, is_sample: Boolean(created.is_sample) } });
   });
 
   // Update client (does NOT mutate historical finalized invoice snapshots!)
-  app.put('/api/clients/:id', requireAuth, (req, res) => {
+  app.put('/api/clients/:id', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
-    const existing = db
+    const existing = await db
       .prepare('SELECT * FROM clients WHERE id = ? AND agency_id = ?')
       .get(req.params.id, agencyId);
 
@@ -294,7 +296,7 @@ export function registerClientRoutes(app, requireAuth) {
     }
 
     if (cleanEmail) {
-      const dup = db
+      const dup = await db
         .prepare('SELECT id FROM clients WHERE agency_id = ? AND lower(email) = ? AND id <> ?')
         .get(agencyId, cleanEmail, existing.id);
       if (dup) {
@@ -302,11 +304,11 @@ export function registerClientRoutes(app, requireAuth) {
       }
     }
 
-    db.prepare(
+    await db.prepare(
       `UPDATE clients SET
          full_name = ?, company_name = ?, email = ?, phone = ?, website = ?,
          instagram = ?, billing_address = ?, state = ?, gstin = ?, client_type = ?,
-         notes = ?, updated_at = datetime('now')
+         notes = ?, updated_at = adnexa_now()
        WHERE id = ? AND agency_id = ?`
     ).run(
       fullName,
@@ -324,18 +326,18 @@ export function registerClientRoutes(app, requireAuth) {
       agencyId
     );
 
-    logActivity(agencyId, req.user.id, 'client', existing.id, 'updated', `Updated client ${fullName}`, {
+    await logActivity(agencyId, req.user.id, 'client', existing.id, 'updated', `Updated client ${fullName}`, {
       client_id: existing.id,
     });
 
-    const updated = db.prepare('SELECT * FROM clients WHERE id = ?').get(existing.id);
+    const updated = await db.prepare('SELECT * FROM clients WHERE id = ?').get(existing.id);
     res.json({ client: { ...updated, is_sample: Boolean(updated.is_sample) } });
   });
 
   // Delete client (blocks deletion if client has linked projects/invoices/payments)
-  app.delete('/api/clients/:id', requireAuth, (req, res) => {
+  app.delete('/api/clients/:id', requireAuth, async (req, res) => {
     const agencyId = req.user.agency_id;
-    const existing = db
+    const existing = await db
       .prepare('SELECT * FROM clients WHERE id = ? AND agency_id = ?')
       .get(req.params.id, agencyId);
 
@@ -343,12 +345,12 @@ export function registerClientRoutes(app, requireAuth) {
       return res.status(404).json({ error: 'Client not found' });
     }
 
-    const invCount = db
+    const invCount = (await db
       .prepare('SELECT COUNT(*) AS cnt FROM invoices WHERE client_id = ? AND agency_id = ?')
-      .get(existing.id, agencyId)?.cnt;
-    const projCount = db
+      .get(existing.id, agencyId))?.cnt;
+    const projCount = (await db
       .prepare('SELECT COUNT(*) AS cnt FROM projects WHERE client_id = ? AND agency_id = ?')
-      .get(existing.id, agencyId)?.cnt;
+      .get(existing.id, agencyId))?.cnt;
 
     if (invCount > 0 || projCount > 0) {
       return res.status(409).json({
@@ -356,8 +358,8 @@ export function registerClientRoutes(app, requireAuth) {
       });
     }
 
-    db.prepare('DELETE FROM clients WHERE id = ? AND agency_id = ?').run(existing.id, agencyId);
-    logActivity(agencyId, req.user.id, 'client', existing.id, 'deleted', `Deleted client ${existing.company_name || existing.full_name}`);
+    await db.prepare('DELETE FROM clients WHERE id = ? AND agency_id = ?').run(existing.id, agencyId);
+    await logActivity(agencyId, req.user.id, 'client', existing.id, 'deleted', `Deleted client ${existing.company_name || existing.full_name}`);
     res.json({ ok: true });
   });
 }

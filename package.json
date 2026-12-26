@@ -5,26 +5,25 @@
   "type": "module",
   "scripts": {
     "dev": "concurrently \"npm:dev:server\" \"npm:dev:client\"",
-    "dev:server": "node --experimental-sqlite --watch server/index.js",
+    "dev:server": "node --watch server/index.js",
     "dev:client": "vite",
     "build": "tsc --noEmit && vite build",
-    "start": "node --experimental-sqlite server/index.js",
+    "start": "node server/index.js",
     "preview": "vite preview",
-    "test:e2e": "node --experimental-sqlite scripts/verify-e2e.mjs",
-    "test:stress": "node --experimental-sqlite scripts/stress-test-1000.mjs",
-    "test:audit": "node --experimental-sqlite scripts/production-audit.mjs",
-    "db:backup": "node --experimental-sqlite scripts/backup-db.mjs backup",
-    "db:restore": "node --experimental-sqlite scripts/backup-db.mjs restore"
+    "test:e2e": "node scripts/verify-e2e.mjs",
+    "test:stress": "node scripts/stress-test-1000.mjs",
+    "test:audit": "node scripts/production-audit.mjs",
+    "db:restore": "node scripts/restore-backup.mjs"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^6.0.0",
-    "@supabase/supabase-js": "^2.49.1",
     "cors": "^2.8.5",
     "express": "^4.21.2",
     "jspdf": "^2.5.2",
     "jspdf-autotable": "^3.8.4",
     "lucide-react": "^0.475.0",
     "multer": "^1.4.5-lts.1",
+    "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -33,6 +32,7 @@
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@tailwindcss/vite": "^4.0.9",
     "@types/express": "^5.0.0",
     "@types/node": "^22.13.4",
@@ -44,5 +44,8 @@
     "tailwindcss": "^4.0.9",
     "typescript": "^5.7.3",
     "vite": "^6.1.1"
+  },
+  "engines": {
+    "node": "22.x"
   }
 }

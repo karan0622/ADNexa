@@ -9,42 +9,37 @@ const FIXED_PASSWORD = process.env.ADNEXA_ADMIN_PASSWORD || 'startup@1';
 // Sliding-window login rate limiter (15 failed attempts per 15 min per IP)
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_FAILURES = parseInt(process.env.ADNEXA_LOGIN_MAX_ATTEMPTS || '15', 10);
-const loginFailuresByIp = new Map();
 
 function getClientIp(req) {
-  return String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'local')
-    .split(',')[0]
-    .trim();
+  // Uses the address the hosting proxy saw. The raw header can be faked to dodge the login limit.
+  return req.ip || 'local';
 }
 
-function checkLoginRateLimit(ip) {
+// Kept in the database because each request may be served by a different server instance
+async function checkLoginRateLimit(ip) {
   const now = Date.now();
-  const list = (loginFailuresByIp.get(ip) || []).filter((ts) => now - ts < LOGIN_WINDOW_MS);
-  loginFailuresByIp.set(ip, list);
-  if (list.length >= LOGIN_MAX_FAILURES) {
-    const retrySec = Math.ceil((LOGIN_WINDOW_MS - (now - list[0])) / 1000);
-    return { blocked: true, retrySec };
-  }
-  return { blocked: false, retrySec: 0 };
+  await db.prepare('DELETE FROM login_failures WHERE failed_at < ?').run(now - LOGIN_WINDOW_MS);
+  const { count, oldest } = await db
+    .prepare('SELECT COUNT(*) AS count, MIN(failed_at) AS oldest FROM login_failures WHERE ip = ?')
+    .get(ip);
+  if (count < LOGIN_MAX_FAILURES) return { blocked: false, retrySec: 0 };
+  return { blocked: true, retrySec: Math.ceil((LOGIN_WINDOW_MS - (now - oldest)) / 1000) };
 }
 
-function recordLoginFailure(ip) {
-  const now = Date.now();
-  const list = (loginFailuresByIp.get(ip) || []).filter((ts) => now - ts < LOGIN_WINDOW_MS);
-  list.push(now);
-  loginFailuresByIp.set(ip, list);
+async function recordLoginFailure(ip) {
+  await db.prepare('INSERT INTO login_failures (ip, failed_at) VALUES (?, ?)').run(ip, Date.now());
 }
 
-function clearLoginFailures(ip) {
-  loginFailuresByIp.delete(ip);
+async function clearLoginFailures(ip) {
+  await db.prepare('DELETE FROM login_failures WHERE ip = ?').run(ip);
 }
 
-export function resetLoginRateLimiter() {
-  loginFailuresByIp.clear();
+export async function resetLoginRateLimiter() {
+  await db.prepare('DELETE FROM login_failures').run();
 }
 
-export function pruneExpiredSessions() {
-  db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(new Date().toISOString());
+export async function pruneExpiredSessions() {
+  await db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(new Date().toISOString());
 }
 
 export function hashPassword(password) {
@@ -65,24 +60,26 @@ export function verifyPassword(password, storedHash) {
 /**
  * Ensures the single fixed ADNEXA Studio login account exists in the database.
  */
-export function ensureFixedStudioAccount() {
-  const existing = db
+export async function ensureFixedStudioAccount() {
+  const existing = await db
     .prepare('SELECT * FROM profiles WHERE lower(email) = ?')
     .get(FIXED_USERNAME);
 
   if (existing) {
     // Keep password hash aligned with the configured fixed password
     if (!verifyPassword(FIXED_PASSWORD, existing.password_hash)) {
-      db.prepare("UPDATE profiles SET password_hash = ?, updated_at = datetime('now') WHERE id = ?").run(
+      await db.prepare("UPDATE profiles SET password_hash = ?, updated_at = adnexa_now() WHERE id = ?").run(
         hashPassword(FIXED_PASSWORD),
         existing.id
       );
+      // A changed password signs out every device
+      await db.prepare('DELETE FROM sessions WHERE user_id = ?').run(existing.id);
     }
-    const settings = db
+    const settings = await db
       .prepare('SELECT id FROM business_settings WHERE agency_id = ?')
       .get(existing.agency_id);
     if (!settings) {
-      db.prepare(
+      await db.prepare(
         `INSERT INTO business_settings (
            id, agency_id, business_name, tagline, email, gst_registered, default_tax_rate,
            invoice_prefix, invoice_format, currency, currency_symbol, fy_start_month
@@ -92,25 +89,25 @@ export function ensureFixedStudioAccount() {
     return existing;
   }
 
-  return withTransaction(() => {
+  return await withTransaction(async () => {
     const userId = crypto.randomUUID();
     const agencyId = crypto.randomUUID();
     const passwordHash = hashPassword(FIXED_PASSWORD);
 
-    db.prepare(
+    await db.prepare(
       `INSERT INTO profiles (id, agency_id, email, password_hash, full_name, role)
        VALUES (?, ?, ?, ?, 'ADNEXA Studio', 'owner')`
     ).run(userId, agencyId, FIXED_USERNAME, passwordHash);
 
-    db.prepare(
+    await db.prepare(
       `INSERT INTO business_settings (
          id, agency_id, business_name, tagline, email, gst_registered, default_tax_rate,
          invoice_prefix, invoice_format, currency, currency_symbol, fy_start_month
        ) VALUES (?, ?, 'ADNEXA®', 'Creative & Advertising Studio', '', 0, 0, 'ADNEXA', '{PREFIX}/{FY}/{SEQ}', 'INR', '₹', 4)`
     ).run(crypto.randomUUID(), agencyId);
 
-    logActivity(agencyId, userId, 'workspace', agencyId, 'created', 'Initialized ADNEXA Studio OS workspace');
-    return db.prepare('SELECT * FROM profiles WHERE id = ?').get(userId);
+    await logActivity(agencyId, userId, 'workspace', agencyId, 'created', 'Initialized ADNEXA Studio OS workspace');
+    return await db.prepare('SELECT * FROM profiles WHERE id = ?').get(userId);
   });
 }
 
@@ -137,10 +134,10 @@ export function extractToken(req) {
   return cookies.adnexa_session || null;
 }
 
-export function createSession(userId, agencyId) {
+export async function createSession(userId, agencyId) {
   const token = crypto.randomBytes(32).toString('hex');
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000).toISOString();
-  db.prepare(
+  await db.prepare(
     'INSERT INTO sessions (token, user_id, agency_id, expires_at) VALUES (?, ?, ?, ?)'
   ).run(token, userId, agencyId, expiresAt);
   return { token, expiresAt };
@@ -159,12 +156,12 @@ export function clearSessionCookie(res) {
   res.setHeader('Set-Cookie', 'adnexa_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
 }
 
-export function requireAuth(req, res, next) {
+export async function requireAuth(req, res, next) {
   const token = extractToken(req);
   if (!token) {
     return res.status(401).json({ error: 'Authentication required' });
   }
-  const row = db
+  const row = await db
     .prepare(
       `SELECT s.token, s.expires_at, p.id, p.agency_id, p.email, p.full_name, p.role, p.avatar_url
        FROM sessions s
@@ -177,7 +174,7 @@ export function requireAuth(req, res, next) {
     return res.status(401).json({ error: 'Invalid or expired session' });
   }
   if (new Date(row.expires_at).getTime() < Date.now()) {
-    db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+    await db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
     return res.status(401).json({ error: 'Session expired. Please sign in again.' });
   }
 
@@ -194,8 +191,6 @@ export function requireAuth(req, res, next) {
 }
 
 export function registerAuthRoutes(app) {
-  ensureFixedStudioAccount();
-
   app.get('/api/auth/status', (_req, res) => {
     res.json({ hasUsers: true, signupEnabled: false });
   });
@@ -204,10 +199,10 @@ export function registerAuthRoutes(app) {
     res.status(403).json({ error: 'Account registration is disabled. Sign in with your studio credentials.' });
   });
 
-  app.post('/api/auth/login', (req, res) => {
+  app.post('/api/auth/login', async (req, res) => {
     try {
       const ip = getClientIp(req);
-      const rl = checkLoginRateLimit(ip);
+      const rl = await checkLoginRateLimit(ip);
       if (rl.blocked) {
         res.setHeader('Retry-After', String(rl.retrySec));
         return res.status(429).json({
@@ -221,15 +216,15 @@ export function registerAuthRoutes(app) {
         return res.status(400).json({ error: 'Username and password are required.' });
       }
 
-      const user = db.prepare('SELECT * FROM profiles WHERE lower(email) = ?').get(cleanId);
+      const user = await db.prepare('SELECT * FROM profiles WHERE lower(email) = ?').get(cleanId);
       if (!user || !verifyPassword(String(password), user.password_hash)) {
-        recordLoginFailure(ip);
+        await recordLoginFailure(ip);
         return res.status(401).json({ error: 'Invalid username or password.' });
       }
 
-      clearLoginFailures(ip);
-      pruneExpiredSessions();
-      const session = createSession(user.id, user.agency_id);
+      await clearLoginFailures(ip);
+      await pruneExpiredSessions();
+      const session = await createSession(user.id, user.agency_id);
       setSessionCookie(res, session.token);
 
       res.json({
@@ -249,10 +244,10 @@ export function registerAuthRoutes(app) {
     }
   });
 
-  app.post('/api/auth/logout', (req, res) => {
+  app.post('/api/auth/logout', async (req, res) => {
     const token = extractToken(req);
     if (token) {
-      db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+      await db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
     }
     clearSessionCookie(res);
     res.json({ ok: true });
@@ -263,14 +258,14 @@ export function registerAuthRoutes(app) {
     res.json({ user });
   });
 
-  app.patch('/api/auth/profile', requireAuth, (req, res) => {
+  app.patch('/api/auth/profile', requireAuth, async (req, res) => {
     const { full_name, avatar_url } = req.body || {};
     const name = String(full_name || req.user.full_name).trim();
-    db.prepare(
-      `UPDATE profiles SET full_name = ?, avatar_url = ?, updated_at = datetime('now') WHERE id = ?`
+    await db.prepare(
+      `UPDATE profiles SET full_name = ?, avatar_url = ?, updated_at = adnexa_now() WHERE id = ?`
     ).run(name, avatar_url ?? req.user.avatar_url, req.user.id);
 
-    const updated = db
+    const updated = await db
       .prepare('SELECT id, agency_id, email, full_name, role, avatar_url FROM profiles WHERE id = ?')
       .get(req.user.id);
     res.json({ user: updated });
